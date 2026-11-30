@@ -1,8 +1,13 @@
 import { tarefasRepository } from "../repositories/tarefasMongoRepository.js";
 import { AppError } from "../utils/AppError.js";
-import { TIPOS, STATUS, PRIORIDADES } from "../constants/tarefa.js";
-
-const FORMATO_DATA = /^\d{4}-\d{2}-\d{2}$/;
+import {
+  TIPOS,
+  STATUS,
+  PRIORIDADES,
+  FORMATO_DATA,
+  TITULO_MIN,
+  TITULO_MAX,
+} from "../constants/tarefa.js";
 
 // Campos que o cliente pode enviar; o resto (id, codigo, datas do sistema) é ignorado
 const CAMPOS_EDITAVEIS = [
@@ -116,8 +121,11 @@ function validar(tarefa) {
   if (typeof tarefa.titulo !== "string" || !tarefa.titulo.trim()) {
     throw new AppError("O título é obrigatório.");
   }
-  if (tarefa.titulo.length > 120) {
-    throw new AppError("O título deve ter no máximo 120 caracteres.");
+  if (tarefa.titulo.length > TITULO_MAX) {
+    throw new AppError(`O título deve ter no máximo ${TITULO_MAX} caracteres.`);
+  }
+  if (tarefa.titulo.length < TITULO_MIN) {
+    throw new AppError(`O título deve ter no mínimo ${TITULO_MIN} caracteres.`);
   }
   if (!tarefa.dataEntrega) {
     throw new AppError("A data de entrega é obrigatória.");

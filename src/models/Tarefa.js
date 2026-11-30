@@ -1,19 +1,72 @@
 import mongoose from "mongoose";
-import { TIPOS, STATUS, PRIORIDADES } from "../constants/tarefa.js";
+import {
+  TIPOS,
+  STATUS,
+  PRIORIDADES,
+  TITULO_MIN,
+  TITULO_MAX,
+  FORMATO_DATA,
+} from "../constants/tarefa.js";
 
 const tarefaSchema = new mongoose.Schema(
   {
     codigo: { type: String, required: true, unique: true },
-    tipo: { type: String, enum: TIPOS, default: "tarefa" },
-    titulo: { type: String, required: true, trim: true, maxlength: 120 },
+    tipo: {
+      type: String,
+      enum: { values: TIPOS, message: "Tipo inválido: {VALUE}." },
+      default: "tarefa",
+    },
+    titulo: {
+      type: String,
+      required: [true, "O título é obrigatório."],
+      trim: true,
+      minlength: [
+        TITULO_MIN,
+        `O título deve ter no mínimo ${TITULO_MIN} caracteres.`,
+      ],
+      maxlength: [
+        TITULO_MAX,
+        `O título deve ter no máximo ${TITULO_MAX} caracteres.`,
+      ],
+    },
     descricao: { type: String, default: "" },
     projeto: { type: String, default: null },
-    status: { type: String, enum: STATUS, default: "a-fazer" },
-    prioridade: { type: String, enum: PRIORIDADES, default: "media" },
+    status: {
+      type: String,
+      enum: { values: STATUS, message: "Status inválido: {VALUE}." },
+      default: "a-fazer",
+    },
+    prioridade: {
+      type: String,
+      enum: { values: PRIORIDADES, message: "Prioridade inválida: {VALUE}." },
+      default: "media",
+    },
     responsaveis: { type: [String], default: [] },
-    dataInicio: { type: String, default: null },
-    dataEntrega: { type: String, required: true },
-    pontos: { type: Number, default: null },
+    dataInicio: {
+      type: String,
+      match: [
+        FORMATO_DATA,
+        "Data em formato inválido, use o formato AAAA-MM-DD.",
+      ],
+      default: null,
+    },
+    dataEntrega: {
+      type: String,
+      match: [
+        FORMATO_DATA,
+        "Data em formato inválido, use o formato AAAA-MM-DD.",
+      ],
+      required: [true, "A data de entraga é obrigatória."],
+    },
+    pontos: {
+      type: Number,
+      default: null,
+      min: [0, "Os pontos não podem ser negativos."],
+      validate: {
+        validator: (valor) => valor == null || Number.isInteger(valor),
+        message: "Os pontos devem ser armazenados em centésimos (inteiro).",
+      },
+    },
     vinculadas: { type: [String], default: [] },
     solucao: { type: String, default: "" },
     concluidaEm: { type: Date, default: null },

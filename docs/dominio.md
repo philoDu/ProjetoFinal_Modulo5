@@ -26,14 +26,14 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 
 ## Entidades
 
-### Usuário **(futuro)**
+### Usuário
 
 | Campo | Tipo | Regras |
 |---|---|---|
 | `id` | identificador | Gerado pelo sistema |
 | `nome` | texto | Obrigatório |
-| `email` | texto | Obrigatório e único |
-| `senha` | texto | Obrigatória; armazenada apenas como *hash* |
+| `email` | texto | Obrigatório e único; guardado em minúsculas; precisa ter formato de e-mail |
+| `senha` | texto | Obrigatória; armazenada apenas como *hash* **(futuro: entrega de autenticação)**|
 | `equipes` | lista de ids de equipes | Um usuário pode participar de várias equipes |
 | `criadoEm`, `atualizadoEm` | data e hora | Gerados pelo sistema |
 
@@ -61,7 +61,7 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 | `id` | identificador | Gerado pelo sistema |
 | `codigo` | texto | Gerado pelo sistema, sequencial e legível (ex.: `TF-42`) |
 | `tipo` | texto | `tarefa`, `bug` ou `chamado`; padrão: `tarefa` |
-| `titulo` | texto | Obrigatório, até 120 caracteres |
+| `titulo` | texto | Obrigatório, de 3 a 120 caracteres |
 | `descricao` | texto | Opcional |
 | `projeto` | id de projeto | Obrigatório **(futuro: por enquanto é um texto opcional, até a entidade Projeto existir)** |
 | `status` | texto | `a-fazer`, `em-andamento`, `em-revisao` ou `concluida`; padrão: `a-fazer` |

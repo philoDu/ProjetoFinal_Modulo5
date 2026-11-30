@@ -6,6 +6,7 @@ import tratarErros from "./middlewares/tratarErros.js";
 import tarefasRoutes from "./routes/tarefasRoutes.js";
 import { paginaInicial } from "./pages/paginaInicial.js";
 import { env } from "./config/env.js";
+import usuariosRoutes from "./routes/usuariosRoutes.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -31,6 +32,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/tarefas", tarefasRoutes);
+app.use("/usuarios", usuariosRoutes);
 app.use(rotaNaoEncontrada);
 app.use(tratarErros);
 

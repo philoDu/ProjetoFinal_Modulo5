@@ -8,14 +8,31 @@ export default function tratarErros(erro, _req, res, _next) {
   if (erro.name === "ValidationError") {
     return res.status(400).json({
       erro: "Dados inválidos.",
-      campos: Object.keys(erro.errors),
+      campos: Object.fromEntries(
+        Object.entries(erro.errors).map(([campo, detalhe]) => [
+          campo,
+          detalhe.name === "CastError"
+            ? `Valor inválido para '${campo}'.`
+            : detalhe.message,
+        ]),
+      ),
     });
   }
 
   if (erro.name === "CastError") {
     return res.status(400).json({
       erro: "Dados inválidos.",
-      campos: [erro.path],
+      campos: { [erro.path]: `Valor inválido para '${erro.path}'.` },
+    });
+  }
+
+  if (erro.code === 11000) {
+    const [campo] = Object.keys(erro.keyValue ?? {});
+    return res.status(409).json({
+      erro: "Valor já cadastrado.",
+      campos: {
+        [campo]: `Já existe um registro com este valor de '${campo}'.`,
+      },
     });
   }
 
