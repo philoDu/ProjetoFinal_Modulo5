@@ -56,7 +56,7 @@ const tarefaSchema = new mongoose.Schema(
         FORMATO_DATA,
         "Data em formato inválido, use o formato AAAA-MM-DD.",
       ],
-      required: [true, "A data de entraga é obrigatória."],
+      required: [true, "A data de entrega é obrigatória."],
     },
     pontos: {
       type: Number,
