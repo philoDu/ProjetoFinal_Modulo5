@@ -66,8 +66,8 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 | `projeto` | id de projeto | Obrigatório **(futuro: por enquanto é um texto opcional, até a entidade Projeto existir)** |
 | `status` | texto | `a-fazer`, `em-andamento`, `em-revisao` ou `concluida`; padrão: `a-fazer` |
 | `prioridade` | texto | `baixa`, `media`, `alta` ou `critica`; padrão: `media` |
-| `criadoPor` | id de usuário | Obrigatório; preenchido com o usuário autenticado **(futuro: depende da autenticação)** |
-| `responsaveis` | lista de ids de usuários | Opcional |
+| `criadoPor` | id de usuário | Obrigatório; usuário existente; não muda depois da criação. Por enquanto vem no corpo da requisição; com a autenticação, será o usuário autenticado (RN02) |
+| `responsaveis` | lista de ids de usuários | Opcional; só usuários existentes, sem repetição |
 | `equipes` | lista de ids de equipes | Calculado a partir dos responsáveis; não é informado diretamente **(futuro: depende de usuários e equipes)** |
 | `dataInicio` | data (`AAAA-MM-DD`) | Opcional |
 | `dataEntrega` | data (`AAAA-MM-DD`) | Obrigatória; padrão: 30 dias após a criação |
@@ -94,7 +94,7 @@ erDiagram
 ### Criação
 
 - **RN01** — Para criar uma tarefa, bastam o título e o projeto. Todos os demais campos têm valor padrão ou são opcionais. **(futuro: o projeto passa a ser exigido quando a entidade Projeto existir; por enquanto, basta o título)**
-- **RN02** — O campo `criadoPor` é preenchido automaticamente com o usuário autenticado e não pode ser alterado. **(futuro: depende da autenticação)**
+- **RN02** — O campo `criadoPor` é preenchido automaticamente com o usuário autenticado e não pode ser alterado. **(parcial: por enquanto o id vem no corpo da requisição e já não pode ser alterado; o preenchimento automático depende da autenticação)**
 - **RN03** — Se a data de entrega não for informada, ela recebe a data de criação acrescida de 30 dias.
 - **RN04** — O código da tarefa é sequencial e nunca é reutilizado, mesmo após exclusões.
 
@@ -113,6 +113,10 @@ erDiagram
 
 - **RN10** — Uma tarefa não pode ser vinculada a si mesma.
 - **RN11** — Ao excluir uma tarefa, ela é removida da lista de vinculadas das demais.
+
+### Usuários
+
+- **RN16** — Um usuário que criou tarefas ou é responsável por alguma não pode ser excluído, para que nenhuma tarefa fique apontando para um usuário inexistente.
 
 ### Pontos
 

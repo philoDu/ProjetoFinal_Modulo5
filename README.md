@@ -151,10 +151,16 @@ As rotas ficam em [`src/routes/tarefasRoutes.js`](src/routes/tarefasRoutes.js) e
 
 ### Entrega 3: CRUD completo no MongoDB
 
-1. **Criar:** anote o `id` devolvido (resposta `201`).
+Desde a entrega 4, toda tarefa tem um criador (`criadoPor`). Por isso, crie antes um usuário e anote o `id` devolvido como `USUARIO_ID`:
+
+```sh
+curl -i -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"Professor","email":"professor@exemplo.com"}'
+```
+
+1. **Criar:** troque `USUARIO_ID` e anote o `id` da tarefa devolvida (resposta `201`).
 
    ```sh
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Tarefa de teste","prioridade":"alta"}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Tarefa de teste","prioridade":"alta","criadoPor":"USUARIO_ID"}'
    ```
 
 2. **Listar** e **buscar** (troque `ID` pelo `id` anotado):
@@ -189,6 +195,54 @@ As rotas ficam em [`src/routes/tarefasRoutes.js`](src/routes/tarefasRoutes.js) e
 7. **Página inicial:** <http://localhost:3000> mostra o texto "API Gerenciador de Tarefas".
 
 Outros casos de erro (pontos com mais de duas casas, data de entrega anterior à de início, chamado concluído sem solução, `id` inválido) estão nos [exemplos de `curl`](#exemplos-com-curl).
+
+### Entrega 4: validações nos models, usuários e relação com as tarefas
+
+Use o `USUARIO_ID` criado no início da entrega 3.
+
+1. **Validação no model `Tarefa`:** título com menos de 3 caracteres é recusado com `400`.
+
+   ```sh
+   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"ab","criadoPor":"USUARIO_ID"}'
+   ```
+
+2. **Model `Usuario`:** e-mail inválido dá `400`; e-mail repetido, mesmo em maiúsculas, dá `409`.
+
+   ```sh
+   curl -i -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"X","email":"sem-arroba"}'
+   curl -i -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"Outro","email":"PROFESSOR@exemplo.com"}'
+   ```
+
+3. **Rotas de usuários:** listar, buscar e atualizar.
+
+   ```sh
+   curl http://localhost:3000/usuarios
+   curl http://localhost:3000/usuarios/USUARIO_ID
+   curl -X PATCH http://localhost:3000/usuarios/USUARIO_ID -H "Content-Type: application/json" -d '{"nome":"Professor Avaliador"}'
+   ```
+
+4. **Relação tarefa–usuário:** a tarefa exige um criador existente, e a resposta traz o nome e o e-mail dele (`populate`).
+
+   ```sh
+   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Sem criador"}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Com responsável","criadoPor":"USUARIO_ID","responsaveis":["USUARIO_ID"]}'
+   ```
+
+   O primeiro dá `400`; o segundo, `201`, com `"criadoPor": { "id", "nome", "email" }`.
+
+5. **Tarefas de um usuário:**
+
+   ```sh
+   curl http://localhost:3000/tarefas/usuario/USUARIO_ID
+   ```
+
+6. **Usuário com tarefas não pode ser excluído** (RN16): a resposta é `409`.
+
+   ```sh
+   curl -i -X DELETE http://localhost:3000/usuarios/USUARIO_ID
+   ```
+
+7. **No Compass:** a coleção `usuarios` aparece no banco `taskflow`, e cada tarefa guarda o `criadoPor` como `ObjectId`.
 
 ## Diferenças em relação ao template do professor
 
@@ -235,21 +289,29 @@ URL base: `http://localhost:3000`. Os corpos de requisição e de resposta são 
 | `GET` | `/` | Página inicial (HTML) | `200` |
 | `GET` | `/health` | Diagnóstico da API e do banco | `200` (ou `503` sem banco) |
 | `GET` | `/tarefas` | Lista todas as tarefas, das mais novas para as mais antigas | `200` |
-| `POST` | `/tarefas` | Cria uma tarefa | `201` |
+| `GET` | `/tarefas/usuario/:usuarioId` | Lista as tarefas criadas por um usuário | `200` |
+| `POST` | `/tarefas` | Cria uma tarefa (`titulo` e `criadoPor` obrigatórios) | `201` |
 | `GET` | `/tarefas/:id` | Busca uma tarefa pelo `id` | `200` |
 | `PATCH` | `/tarefas/:id` | Atualiza só os campos enviados; os demais são mantidos | `200` |
 | `PUT` | `/tarefas/:id` | Substitui a tarefa: exige o `titulo`, e os campos não enviados voltam ao valor padrão | `200` |
 | `DELETE` | `/tarefas/:id` | Exclui uma tarefa | `204` |
+| `GET` | `/usuarios` | Lista os usuários, em ordem de nome | `200` |
+| `GET` | `/usuarios/:id` | Busca um usuário pelo `id` | `200` |
+| `POST` | `/usuarios` | Cria um usuário (`nome` e `email` obrigatórios) | `201` |
+| `PATCH` | `/usuarios/:id` | Atualiza só os campos enviados | `200` |
+| `PUT` | `/usuarios/:id` | Substitui o usuário (`nome` e `email` obrigatórios) | `200` |
+| `DELETE` | `/usuarios/:id` | Exclui um usuário sem tarefas | `204` |
 
 ### Códigos HTTP
 
 | Código | Quando acontece |
 |---|---|
 | `200 OK` | Leitura ou atualização bem-sucedida |
-| `201 Created` | Tarefa criada |
-| `204 No Content` | Tarefa excluída (resposta sem corpo) |
+| `201 Created` | Tarefa ou usuário criado |
+| `204 No Content` | Tarefa ou usuário excluído (resposta sem corpo) |
 | `400 Bad Request` | Dados inválidos, regra de negócio violada ou JSON mal formatado |
-| `404 Not Found` | Tarefa inexistente, `id` em formato inválido ou rota inexistente |
+| `404 Not Found` | Tarefa ou usuário inexistente, `id` em formato inválido ou rota inexistente |
+| `409 Conflict` | E-mail já cadastrado, ou exclusão de um usuário que tem tarefas (RN16) |
 | `500 Internal Server Error` | Erro inesperado (detalhes no log da API) ou banco indisponível |
 | `503 Service Unavailable` | Só no `/health`: a API está no ar, mas sem conexão com o MongoDB |
 
@@ -261,11 +323,13 @@ Todo erro devolve um objeto com a chave `erro`:
 { "erro": "Tarefa não encontrada." }
 ```
 
-Quando o Mongoose rejeita o tipo de um campo (por exemplo, um objeto onde se espera texto), a resposta também lista os campos com problema:
+Quando a validação do schema (Mongoose) recusa algum campo, a resposta traz também `campos`, com a mensagem de cada campo inválido:
 
 ```json
-{ "erro": "Dados inválidos.", "campos": ["descricao"] }
+{ "erro": "Dados inválidos.", "campos": { "descricao": "Valor inválido para 'descricao'." } }
 ```
+
+O mesmo formato aparece no `409` de valor duplicado detectado pelo banco (índice único).
 
 ### `GET /`
 
@@ -287,7 +351,7 @@ Página HTML de apresentação, com o texto "API Gerenciador de Tarefas" e um li
 
 ### `POST /tarefas`
 
-Só o `titulo` é obrigatório; os demais campos recebem os [valores padrão](#modelo-da-tarefa).
+São obrigatórios o `titulo` e o `criadoPor` (id de um usuário existente; RN02 parcial, até existir autenticação). Os demais campos recebem os [valores padrão](#modelo-da-tarefa). Datas enviadas vazias (`""`) contam como não informadas.
 
 Corpo:
 
@@ -299,7 +363,8 @@ Corpo:
   "dataInicio": "2026-11-20",
   "dataEntrega": "2026-11-30",
   "pontos": 2.5,
-  "responsaveis": ["felipe"]
+  "criadoPor": "6b0db328bad8ebb0f5df5585",
+  "responsaveis": ["6b0db328bad8ebb0f5df5585"]
 }
 ```
 
@@ -315,7 +380,10 @@ Resposta `201`:
   "projeto": null,
   "status": "a-fazer",
   "prioridade": "alta",
-  "responsaveis": ["felipe"],
+  "criadoPor": { "id": "6b0db328bad8ebb0f5df5585", "nome": "Felipe Duarte", "email": "felipe@email.com" },
+  "responsaveis": [
+    { "id": "6b0db328bad8ebb0f5df5585", "nome": "Felipe Duarte", "email": "felipe@email.com" }
+  ],
   "dataInicio": "2026-11-20",
   "dataEntrega": "2026-11-30",
   "pontos": 2.5,
@@ -327,14 +395,17 @@ Resposta `201`:
 }
 ```
 
-Campos fora da lista de [campos editáveis](#modelo-da-tarefa), como `id`, `codigo`, `concluidaEm` e `criadoEm`, são ignorados se forem enviados.
+O `criadoPor` e os `responsaveis` são enviados como ids e voltam com o nome e o e-mail do usuário (`populate`). Campos fora da lista de [campos editáveis](#modelo-da-tarefa), como `id`, `codigo`, `concluidaEm` e `criadoEm`, são ignorados se forem enviados.
 
 Erros possíveis (`400`):
 
 | Situação | Mensagem |
 |---|---|
 | `titulo` ausente ou vazio | `O título é obrigatório.` |
-| `titulo` com mais de 120 caracteres | `O título deve ter no máximo 120 caracteres.` |
+| `titulo` com menos de 3 ou mais de 120 caracteres | `O título deve ter no mínimo 3 caracteres.` / `...no máximo 120 caracteres.` |
+| `criadoPor` ausente | `O criador da tarefa (criadoPor) é obrigatório.` |
+| `criadoPor` ou `responsaveis` com ids de usuários que não existem | `Usuários não encontrados: <ids>.` |
+| `responsaveis` com itens que não são texto | `O campo 'responsaveis' deve conter apenas ids de usuários.` |
 | `tipo`, `status` ou `prioridade` fora da lista | `Tipo inválido. Use: tarefa, bug, chamado.` (e equivalentes) |
 | Data inexistente ou fora do formato `AAAA-MM-DD` | `O campo 'dataEntrega' deve ser uma data válida no formato AAAA-MM-DD.` |
 | `dataEntrega` anterior à `dataInicio` (RN05) | `A data de entrega não pode ser anterior à data de início.` |
@@ -343,12 +414,16 @@ Erros possíveis (`400`):
 | `vinculadas` com itens que não são texto | `O campo 'vinculadas' deve conter apenas ids de tarefas.` |
 | `vinculadas` com ids de tarefas que não existem | `Tarefas vinculadas não encontradas: <ids>.` |
 | Chamado criado ou atualizado como `concluida` sem `solucao` (RN14) | `Um chamado só pode ser concluído com a solução preenchida.` |
-| Campo com tipo incompatível | `Dados inválidos.` com a lista `campos` |
+| Campo recusado pelo schema (por exemplo, tipo incompatível) | `Dados inválidos.` com o objeto `campos` |
 | JSON mal formatado | `O corpo da requisição não é um JSON válido.` |
 
 ### `GET /tarefas`
 
 Resposta `200`: uma lista de tarefas no mesmo formato da criação (`[]` se não houver nenhuma).
+
+### `GET /tarefas/usuario/:usuarioId`
+
+Resposta `200`: as tarefas criadas pelo usuário, das mais novas para as mais antigas (`[]` se ele não criou nenhuma). Resposta `404` com `{ "erro": "Usuário não encontrado." }` se o usuário não existir.
 
 ### `GET /tarefas/:id`
 
@@ -382,7 +457,7 @@ Corpo:
 }
 ```
 
-Resposta `200`: a tarefa substituída. Neste exemplo, `descricao`, `pontos`, `responsaveis`, `vinculadas` e os demais campos não enviados voltam aos valores padrão.
+Resposta `200`: a tarefa substituída. Neste exemplo, `descricao`, `pontos`, `responsaveis`, `vinculadas` e os demais campos não enviados voltam aos valores padrão. O `criadoPor` nunca muda depois da criação (RN02), nem no `PUT` nem no `PATCH`.
 
 ### Erros do `PATCH` e do `PUT`
 
@@ -391,6 +466,38 @@ Resposta `200`: a tarefa substituída. Neste exemplo, `descricao`, `pontos`, `re
 ### `DELETE /tarefas/:id`
 
 Resposta `204`, sem corpo. O `id` excluído também é removido da lista `vinculadas` das outras tarefas (RN11). Resposta `404` se a tarefa não existir.
+
+### Usuários: `/usuarios`
+
+Corpo do `POST` e do `PUT` (os dois campos são obrigatórios; no `PATCH`, basta o que mudar):
+
+```json
+{ "nome": "Felipe Duarte", "email": "felipe@email.com" }
+```
+
+Resposta `201` (`POST`) ou `200` (`GET`, `PATCH`, `PUT`):
+
+```json
+{
+  "id": "6b0db328bad8ebb0f5df5585",
+  "nome": "Felipe Duarte",
+  "email": "felipe@email.com",
+  "criadoEm": "2026-11-30T17:32:24.005Z",
+  "atualizadoEm": "2026-11-30T17:35:17.435Z"
+}
+```
+
+O e-mail é guardado sem espaços e em minúsculas. Erros:
+
+| Situação | Código e mensagem |
+|---|---|
+| `nome` ou `email` ausente | `400` `O nome é obrigatório.` / `O e-mail é obrigatório.` |
+| E-mail fora do formato | `400` `E-mail inválido.` |
+| E-mail já usado por outro usuário | `409` `Já existe um usuário com este e-mail.` |
+| Usuário inexistente ou `id` inválido | `404` `Usuário não encontrado.` |
+| Excluir usuário que criou tarefas ou é responsável por alguma (RN16) | `409` `O usuário tem tarefas (como criador ou responsável) e não pode ser excluído.` |
+
+A senha do usuário chega com a autenticação (próxima entrega).
 
 ### Exemplos com `curl`
 
@@ -401,10 +508,18 @@ Os exemplos abaixo funcionam em **Linux, macOS, WSL e Git Bash**. Para o Windows
 curl http://localhost:3000/
 curl http://localhost:3000/health
 
-# Criar uma tarefa
+# Criar um usuário (anote o "id" devolvido como USUARIO_ID)
+curl -X POST http://localhost:3000/usuarios \
+  -H "Content-Type: application/json" \
+  -d '{"nome":"Felipe Duarte","email":"felipe@email.com"}'
+
+# Criar uma tarefa (troque USUARIO_ID)
 curl -X POST http://localhost:3000/tarefas \
   -H "Content-Type: application/json" \
-  -d '{"titulo":"Corrigir login","tipo":"bug","prioridade":"alta","pontos":2.5}'
+  -d '{"titulo":"Corrigir login","tipo":"bug","prioridade":"alta","pontos":2.5,"criadoPor":"USUARIO_ID"}'
+
+# Tarefas criadas pelo usuário
+curl http://localhost:3000/tarefas/usuario/USUARIO_ID
 
 # Listar
 curl http://localhost:3000/tarefas
@@ -424,16 +539,23 @@ Casos de erro:
 curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"tipo":"bug"}'
 
 # 400: pontos com mais de duas casas decimais
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"x","pontos":1.234}'
+curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","pontos":1.234,"criadoPor":"USUARIO_ID"}'
 
 # 400: data de entrega anterior à data de início
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"x","dataInicio":"2026-12-10","dataEntrega":"2026-12-01"}'
+curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","dataInicio":"2026-12-10","dataEntrega":"2026-12-01","criadoPor":"USUARIO_ID"}'
 
 # 400: chamado concluído sem solução
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"x","tipo":"chamado","status":"concluida"}'
+curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","tipo":"chamado","status":"concluida","criadoPor":"USUARIO_ID"}'
 
 # 400: JSON mal formatado (vírgula sobrando)
 curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"x",}'
+
+# 400: criador inexistente
+curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","criadoPor":"000000000000000000000000"}'
+
+# 409: e-mail repetido / usuário com tarefas
+curl -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"Outro","email":"FELIPE@email.com"}'
+curl -X DELETE http://localhost:3000/usuarios/USUARIO_ID
 
 # 404: id inexistente e id em formato inválido
 curl http://localhost:3000/tarefas/000000000000000000000000
@@ -450,8 +572,9 @@ No Windows PowerShell, `curl` é um apelido de outro comando (`Invoke-WebRequest
 # Listar
 Invoke-RestMethod http://localhost:3000/tarefas
 
-# Criar (o UTF8.GetBytes preserva os acentos)
-$corpo = '{"titulo":"Revisão do código","prioridade":"alta"}'
+# Criar um usuário e uma tarefa (o UTF8.GetBytes preserva os acentos)
+$usuario = Invoke-RestMethod -Method Post -Uri http://localhost:3000/usuarios -ContentType "application/json" -Body '{"nome":"Professor","email":"professor@exemplo.com"}'
+$corpo = '{"titulo":"Revisão do código","prioridade":"alta","criadoPor":"' + $usuario.id + '"}'
 $tarefa = Invoke-RestMethod -Method Post -Uri http://localhost:3000/tarefas -ContentType "application/json" -Body ([Text.Encoding]::UTF8.GetBytes($corpo))
 $tarefa
 
@@ -468,19 +591,20 @@ Todos os exemplos podem ser reproduzidos no [Insomnia](https://insomnia.rest/), 
 
 ## Modelo da tarefa
 
-A referência completa das entidades e das regras de negócio (RN01 a RN15) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (usuários, equipes e projetos) e as regras marcadas como futuras.
+A referência completa das entidades e das regras de negócio (RN01 a RN16) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
 
 | Campo | Tipo | Padrão | Observações |
 |---|---|---|---|
 | `id` | texto (ObjectId) | gerado | Identificador usado nas rotas |
 | `codigo` | texto | gerado | Sequencial e legível (`TF-1`, `TF-2`…); nunca é reutilizado, mesmo após exclusões (RN04) |
 | `tipo` | texto | `tarefa` | `tarefa`, `bug` ou `chamado` |
-| `titulo` | texto | (obrigatório) | Até 120 caracteres; espaços nas pontas são removidos |
+| `titulo` | texto | (obrigatório) | De 3 a 120 caracteres; espaços nas pontas são removidos |
 | `descricao` | texto | `""` | |
 | `projeto` | texto | `null` | Será obrigatório quando os projetos existirem (RN01) |
 | `status` | texto | `a-fazer` | `a-fazer`, `em-andamento`, `em-revisao` ou `concluida` |
 | `prioridade` | texto | `media` | `baixa`, `media`, `alta` ou `critica` |
-| `responsaveis` | lista de textos | `[]` | Passará a guardar ids de usuários |
+| `criadoPor` | id de usuário | (obrigatório) | Usuário existente; não muda depois da criação (RN02 parcial: por enquanto vem no corpo). Na resposta, `{ id, nome, email }` |
+| `responsaveis` | lista de ids de usuários | `[]` | Só usuários existentes, sem repetição. Na resposta, cada um vem como `{ id, nome, email }` |
 | `dataInicio` | data `AAAA-MM-DD` | `null` | |
 | `dataEntrega` | data `AAAA-MM-DD` | criação + 30 dias, no horário de Brasília | Não pode ser anterior à `dataInicio` (RN03, RN05) |
 | `pontos` | número | `null` | ≥ 0, até duas casas decimais; armazenado em centésimos (2,5 → `250`) e convertido na entrada e na saída (RN12, RN13) |
@@ -489,7 +613,7 @@ A referência completa das entidades e das regras de negócio (RN01 a RN15) est�
 | `concluidaEm` | data e hora | `null` | Preenchido pelo sistema ao concluir e apagado ao reabrir (RN15) |
 | `criadoEm`, `atualizadoEm` | data e hora | gerados | Mantidos pelo Mongoose |
 
-Os campos que o cliente pode enviar são: `tipo`, `titulo`, `descricao`, `projeto`, `status`, `prioridade`, `responsaveis`, `dataInicio`, `dataEntrega`, `pontos`, `vinculadas` e `solucao`. Os demais são controlados pelo sistema.
+Os campos que o cliente pode enviar são: `tipo`, `titulo`, `descricao`, `projeto`, `status`, `prioridade`, `criadoPor` (só na criação), `responsaveis`, `dataInicio`, `dataEntrega`, `pontos`, `vinculadas` e `solucao`. Os demais são controlados pelo sistema.
 
 ## Arquitetura
 
@@ -514,22 +638,22 @@ Em texto: `Cliente → logger → express.json → router /tarefas → validarTa
 | Pasta / arquivo | Papel |
 |---|---|
 | `src/server.js` | Ponto de entrada: conecta ao banco (com *top-level await*) e só então liga o servidor |
-| `src/app.js` | Monta o Express: middlewares, página inicial, `/health`, rotas de `/tarefas`, 404 e tratamento de erros, nessa ordem |
+| `src/app.js` | Monta o Express: middlewares, página inicial, `/health`, rotas de `/tarefas` e `/usuarios`, 404 e tratamento de erros, nessa ordem |
 | `src/config/` | `env.js` lê as variáveis de ambiente; `database.js` faz a conexão com novas tentativas e informa o estado do banco |
-| `src/constants/` | Valores de domínio compartilhados: tipos, status e prioridades |
-| `src/middlewares/` | `logger` (registra cada requisição), `validarTarefa` (exige o título na criação e na substituição), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON) |
-| `src/routes/` | `express.Router` com as rotas de `/tarefas` |
+| `src/constants/` | Valores de domínio compartilhados: tipos, status, prioridades, limites do título e formatos de data e de e-mail |
+| `src/middlewares/` | `logger` (registra cada requisição), `validarTarefa` e `validarUsuario` (formato da entrada no POST e no PUT), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON, inclusive os do Mongoose e o `409` de valor duplicado) |
+| `src/routes/` | `express.Router` com as rotas de `/tarefas` e de `/usuarios` |
 | `src/controllers/` | Traduz entre HTTP e o service: lê `params` e `body` e escolhe o código da resposta |
-| `src/services/` | Regras de negócio (RN01 a RN15): valores padrão, validações, pontos em centésimos, conclusão |
-| `src/repositories/` | Acesso aos dados. `tarefasMongoRepository.js` é o usado. `tarefasMemoryRepository.js` é a implementação em memória da entrega 2, mantida de propósito para testes futuros; os dois têm a mesma interface |
-| `src/models/` | Schemas do Mongoose: `Tarefa` e `Contador` (gera o código sequencial `TF-n`) |
+| `src/services/` | Regras de negócio (RN01 a RN16): valores padrão, validações, pontos em centésimos, conclusão, criador e responsáveis existentes, e-mail único |
+| `src/repositories/` | Acesso aos dados, inclusive o `populate` dos usuários. `tarefasMongoRepository.js` e `usuariosMongoRepository.js` são os usados. `tarefasMemoryRepository.js` é a implementação em memória da entrega 2, mantida de propósito para testes futuros; os dois têm a mesma interface |
+| `src/models/` | Schemas do Mongoose, com validações e mensagens em português: `Tarefa` (com a referência `criadoPor` e índice), `Usuario` (e-mail único) e `Contador` (gera o código sequencial `TF-n`) |
 | `src/utils/` | `AppError`: erro com código HTTP, lançado pelo service |
 | `src/pages/` | HTML da página inicial |
 | `docs/dominio.md` | Documentação do domínio: entidades, relacionamentos e regras de negócio |
 
 ## Visualizando os dados no MongoDB
 
-Com o projeto rodando, o MongoDB fica acessível na máquina pela porta `27017`. O banco se chama `taskflow` e tem duas coleções: `tarefas` e `contadores` (o último código `TF-n` gerado).
+Com o projeto rodando, o MongoDB fica acessível na máquina pela porta `27017`. O banco se chama `taskflow` e tem três coleções: `tarefas`, `usuarios` e `contadores` (o último código `TF-n` gerado).
 
 ### MongoDB Compass
 
@@ -627,7 +751,8 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 |---|---|---|
 | 1 | Ambiente com Docker, página inicial e `/health` | ✅ Entregue |
 | 2 | `express.Router` e middlewares de validação | ✅ Entregue |
-| 3 | CRUD de tarefas com MongoDB | ✅ Concluída nesta versão |
+| 3 | CRUD de tarefas com MongoDB | ✅ Entregue |
+| 4 | Validações nos models, usuários e relação com as tarefas | ✅ Concluída nesta versão |
 
 ### Entrega 1: ambiente com Docker, página inicial e `/health`
 
@@ -657,14 +782,23 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 - Melhorias: `PUT` com semântica de substituição (diferente do `PATCH`), `/health` com `503` quando o banco está desconectado, validação dos ids de `vinculadas`, data de entrega padrão no horário de Brasília, `404` para uma tarefa excluída durante a atualização, imagem do Node com versão fixa (`node:26-alpine`) e a porta do MongoDB publicada só para a própria máquina (`127.0.0.1`).
 - [`docs/dominio.md`](docs/dominio.md) atualizado: as regras que dependem de usuários, equipes e projetos (RN01 quanto ao projeto, RN06 a RN09) estão marcadas como **(futuro)**.
 
+### Entrega 4: validações nos models, usuários e relação com as tarefas
+
+- Validações no schema `Tarefa` com mensagens em português (título de 3 a 120 caracteres, enums, formato das datas, pontos inteiros em centésimos); o `tratarErros` devolve a mensagem de cada campo em `campos`.
+- Model `Usuario` (`nome`, `email` único, guardado em minúsculas, com formato validado) e CRUD completo em `/usuarios`, com as mesmas camadas das tarefas.
+- Relação 1-para-muitos: `criadoPor` obrigatório na tarefa, com índice, que não muda depois da criação (RN02 parcial); relação muitos-para-muitos: `responsaveis` referenciando `Usuario`.
+- `populate` nas respostas (nome e e-mail do criador e dos responsáveis) e a rota `GET /tarefas/usuario/:usuarioId`.
+- `409` para e-mail repetido e para a exclusão de um usuário que tem tarefas (RN16).
+- Tarefas antigas migradas com `mongosh` para ter um criador; datas vazias (`""`) vindas de formulários contam como não informadas.
+
 ## Próximos passos
 
 ### Durante o curso
 
 Seguindo as entregas que forem liberadas:
 
-- **Usuários, equipes e projetos:** novas entidades descritas no [`docs/dominio.md`](docs/dominio.md), com o `projeto` obrigatório na tarefa e as equipes calculadas a partir dos responsáveis (RN07 a RN09).
-- **Autenticação com JWT:** login de usuários, senhas armazenadas como *hash* e o `criadoPor` preenchido automaticamente (RN02).
+- **Autenticação com JWT:** cadastro e login, senhas armazenadas como *hash*, rotas protegidas e o `criadoPor` preenchido a partir do token (completa a RN02).
+- **Equipes e projetos:** novas entidades descritas no [`docs/dominio.md`](docs/dominio.md), com o `projeto` obrigatório na tarefa e as equipes calculadas a partir dos responsáveis (RN07 a RN09).
 - **Relatórios:** produção por equipe e por usuário (tarefas concluídas e soma dos pontos), com filtro por período.
 - **Integração com o frontend:** o [frontend em Vue](https://github.com/philoDu/ProjetoFinal_Modulo4) passa a consumir esta API com o Axios, no lugar do `localStorage`, e a API libera o acesso do frontend por CORS.
 - **Publicação:** a API e o frontend no [Render](https://render.com/), com o banco no [MongoDB Atlas](https://www.mongodb.com/atlas). A API usará `MONGODB_URI` com o endereço do Atlas e `NODE_ENV=production`.

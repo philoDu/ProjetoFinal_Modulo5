@@ -148,4 +148,5 @@ vite.config.ts.timestamp-*
 # Turbo Repo
 .turbo
 
-.CLAUDE.md
+# Documento de trabalho do Claude Code (não versionado)
+CLAUDE.md

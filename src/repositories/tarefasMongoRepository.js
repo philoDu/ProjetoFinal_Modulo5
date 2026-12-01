@@ -2,11 +2,34 @@ import mongoose from "mongoose";
 import { Tarefa } from "../models/Tarefa.js";
 import { Contador } from "../models/Contador.js";
 
+// populate: troca os ids de usuário pelos dados do usuário (só nome e email)
+const USUARIOS = [
+  { path: "criadoPor", select: "nome email" },
+  { path: "responsaveis", select: "nome email" },
+];
+
+// Usuário preenchido pelo populate vira { id, nome, email }; um id solto
+// (sem populate) vira texto. null/undefined (usuário ausente) passa direto.
+function paraUsuario(valor) {
+  if (valor == null) return valor;
+  if (valor._id) {
+    return { id: valor._id.toString(), nome: valor.nome, email: valor.email };
+  }
+  return valor.toString();
+}
+
 // Converte o documento do MongoDB para o formato usado pela aplicação
 function paraObjeto(documento) {
   if (!documento) return null;
   const { _id, __v, ...campos } = documento;
-  return { id: _id.toString(), ...campos };
+  return {
+    id: _id.toString(),
+    ...campos,
+    criadoPor: paraUsuario(campos.criadoPor),
+    responsaveis: (campos.responsaveis ?? [])
+      .filter((usuario) => usuario != null)
+      .map(paraUsuario),
+  };
 }
 
 async function proximoCodigo() {
@@ -20,13 +43,26 @@ async function proximoCodigo() {
 
 export const tarefasRepository = {
   async listar() {
-    const documentos = await Tarefa.find().sort({ criadoEm: -1 }).lean();
+    const documentos = await Tarefa.find()
+      .sort({ criadoEm: -1 })
+      .populate(USUARIOS)
+      .lean();
+    return documentos.map(paraObjeto);
+  },
+
+  // Tarefas criadas pelo usuário (usa o índice de criadoPor)
+  async listarPorUsuario(usuarioId) {
+    if (!mongoose.isValidObjectId(usuarioId)) return [];
+    const documentos = await Tarefa.find({ criadoPor: usuarioId })
+      .sort({ criadoEm: -1 })
+      .populate(USUARIOS)
+      .lean();
     return documentos.map(paraObjeto);
   },
 
   async buscarPorId(id) {
     if (!mongoose.isValidObjectId(id)) return null;
-    return paraObjeto(await Tarefa.findById(id).lean());
+    return paraObjeto(await Tarefa.findById(id).populate(USUARIOS).lean());
   },
 
   async criar(dados) {
@@ -34,6 +70,7 @@ export const tarefasRepository = {
       ...dados,
       codigo: await proximoCodigo(),
     });
+    await documento.populate(USUARIOS);
     return paraObjeto(documento.toObject());
   },
 
@@ -44,7 +81,9 @@ export const tarefasRepository = {
     const documento = await Tarefa.findByIdAndUpdate(id, campos, {
       returnDocument: "after",
       runValidators: true,
-    }).lean();
+    })
+      .populate(USUARIOS)
+      .lean();
     return paraObjeto(documento);
   },
 
@@ -62,6 +101,15 @@ export const tarefasRepository = {
       { _id: 1 },
     ).lean();
     return documentos.map((documento) => documento._id.toString());
+  },
+
+  // true se o usuário criou alguma tarefa ou é responsável por alguma
+  async existeComUsuario(usuarioId) {
+    if (!mongoose.isValidObjectId(usuarioId)) return false;
+    const tarefa = await Tarefa.exists({
+      $or: [{ criadoPor: usuarioId }, { responsaveis: usuarioId }],
+    });
+    return tarefa !== null;
   },
 
   async removerDosVinculos(id) {

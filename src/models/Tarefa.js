@@ -41,7 +41,18 @@ const tarefaSchema = new mongoose.Schema(
       enum: { values: PRIORIDADES, message: "Prioridade inválida: {VALUE}." },
       default: "media",
     },
-    responsaveis: { type: [String], default: [] },
+    // RN02: quem criou a tarefa (relação 1-para-muitos com Usuario)
+    criadoPor: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Usuario",
+      required: [true, "O criador da tarefa (criadoPor) é obrigatório."],
+      index: true,
+    },
+    // Relação muitos-para-muitos com Usuario
+    responsaveis: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],
+      default: [],
+    },
     dataInicio: {
       type: String,
       match: [

@@ -1,4 +1,5 @@
 import { tarefasRepository } from "../repositories/tarefasMongoRepository.js";
+import { usuariosRepository } from "../repositories/usuariosMongoRepository.js";
 import { AppError } from "../utils/AppError.js";
 import {
   TIPOS,
@@ -17,6 +18,7 @@ const CAMPOS_EDITAVEIS = [
   "projeto",
   "status",
   "prioridade",
+  "criadoPor", // RN02 parcial: vem no corpo até existir autenticação
   "responsaveis",
   "dataInicio",
   "dataEntrega",
@@ -26,11 +28,17 @@ const CAMPOS_EDITAVEIS = [
 ];
 
 function filtrarCampos(dados) {
-  return Object.fromEntries(
+  const campos = Object.fromEntries(
     Object.entries(dados ?? {}).filter(([campo]) =>
       CAMPOS_EDITAVEIS.includes(campo),
     ),
   );
+  // Formulários mandam "" quando a data fica em branco:
+  // início vazio = sem data; entrega vazia = não informada (vale o padrão
+  // na criação e no PUT, e a data atual no PATCH)
+  if (campos.dataInicio === "") campos.dataInicio = null;
+  if (campos.dataEntrega === "") delete campos.dataEntrega;
+  return campos;
 }
 
 // O container roda em UTC; as datas do domínio seguem o horário de Brasília
@@ -105,6 +113,9 @@ function normalizar(tarefa) {
   if (Array.isArray(tarefa.vinculadas)) {
     tarefa.vinculadas = [...new Set(tarefa.vinculadas)];
   }
+  if (Array.isArray(tarefa.responsaveis)) {
+    tarefa.responsaveis = [...new Set(tarefa.responsaveis)];
+  }
   return tarefa;
 }
 
@@ -165,6 +176,15 @@ function validar(tarefa) {
       "O campo 'vinculadas' deve conter apenas ids de tarefas.",
     );
   }
+  // RN02
+  if (typeof tarefa.criadoPor !== "string" || tarefa.criadoPor === "") {
+    throw new AppError("O criador da tarefa (criadoPor) é obrigatório.");
+  }
+  if (tarefa.responsaveis.some((id) => typeof id !== "string")) {
+    throw new AppError(
+      "O campo 'responsaveis' deve conter apenas ids de usuários.",
+    );
+  }
   // RN10
   if (tarefa.id && tarefa.vinculadas.includes(tarefa.id)) {
     throw new AppError("Uma tarefa não pode ser vinculada a si mesma.");
@@ -198,6 +218,14 @@ export async function listar() {
   return tarefas.map(paraSaida);
 }
 
+// Tarefas criadas por um usuário (404 se o usuário não existir)
+export async function listarPorUsuario(usuarioId) {
+  const usuario = await usuariosRepository.buscarPorId(usuarioId);
+  if (!usuario) throw new AppError("Usuário não encontrado.", 404);
+  const tarefas = await tarefasRepository.listarPorUsuario(usuarioId);
+  return tarefas.map(paraSaida);
+}
+
 export async function buscarPorId(id) {
   const tarefa = await tarefasRepository.buscarPorId(id);
   if (!tarefa) throw new AppError("Tarefa não encontrada.", 404);
@@ -216,12 +244,25 @@ async function validarVinculadas(vinculadas) {
   }
 }
 
+// O criador e os responsáveis precisam ser usuários existentes
+async function validarUsuarios(tarefa) {
+  const ids = [...new Set([tarefa.criadoPor, ...tarefa.responsaveis])];
+  const existentes = await usuariosRepository.idsExistentes(ids);
+  const inexistentes = ids.filter((id) => !existentes.includes(id));
+  if (inexistentes.length > 0) {
+    throw new AppError(
+      `Usuários não encontrados: ${inexistentes.join(", ")}.`,
+    );
+  }
+}
+
 export async function criar(dados) {
   // O que o cliente enviar substitui os valores padrão
   const tarefa = { ...valoresPadrao(), ...filtrarCampos(dados) };
   normalizar(tarefa);
   validar(tarefa);
   await validarVinculadas(tarefa.vinculadas);
+  await validarUsuarios(tarefa);
   aplicarConclusao(tarefa, null);
   const criada = await tarefasRepository.criar(paraArmazenamento(tarefa));
   return paraSaida(criada);
@@ -229,9 +270,12 @@ export async function criar(dados) {
 
 // Grava a nova versão da tarefa, partindo da versão atual guardada no banco
 async function salvar(id, anterior, nova) {
+  // RN02: o criador não muda depois da criação
+  nova.criadoPor = anterior.criadoPor;
   normalizar(nova);
   validar(nova);
   await validarVinculadas(nova.vinculadas);
+  await validarUsuarios(nova);
   aplicarConclusao(nova, anterior);
 
   const salva = await tarefasRepository.atualizar(id, paraArmazenamento(nova));
@@ -240,10 +284,20 @@ async function salvar(id, anterior, nova) {
   return paraSaida(salva);
 }
 
+// O repository devolve usuários como { id, nome, email };
+// as regras usam só o id
+function idDe(usuario) {
+  return usuario && typeof usuario === "object" ? usuario.id : usuario;
+}
+
 async function buscarAtual(id) {
   const atual = await tarefasRepository.buscarPorId(id);
   if (!atual) throw new AppError("Tarefa não encontrada.", 404);
-  return paraSaida(atual);
+  return {
+    ...paraSaida(atual),
+    criadoPor: idDe(atual.criadoPor),
+    responsaveis: atual.responsaveis.map(idDe),
+  };
 }
 
 // PATCH: altera só os campos enviados

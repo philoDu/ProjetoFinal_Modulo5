@@ -4,6 +4,10 @@ export async function listar(_req, res) {
   res.json(await tarefasService.listar());
 }
 
+export async function listarPorUsuario(req, res) {
+  res.json(await tarefasService.listarPorUsuario(req.params.usuarioId));
+}
+
 export async function buscar(req, res) {
   res.json(await tarefasService.buscarPorId(req.params.id));
 }

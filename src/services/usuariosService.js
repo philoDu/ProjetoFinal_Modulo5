@@ -1,4 +1,5 @@
 import { usuariosRepository } from "../repositories/usuariosMongoRepository.js";
+import { tarefasRepository } from "../repositories/tarefasMongoRepository.js";
 import { AppError } from "../utils/AppError.js";
 import { FORMATO_EMAIL } from "../constants/usuario.js";
 
@@ -85,6 +86,13 @@ export async function substituir(id, dados) {
 }
 
 export async function excluir(id) {
+  // RN16: não deixar tarefas apontando para um usuário inexistente
+  if (await tarefasRepository.existeComUsuario(id)) {
+    throw new AppError(
+      "O usuário tem tarefas (como criador ou responsável) e não pode ser excluído.",
+      409,
+    );
+  }
   const excluiu = await usuariosRepository.excluir(id);
   if (!excluiu) throw new AppError("Usuário não encontrado.", 404);
 }

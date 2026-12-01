@@ -6,6 +6,7 @@ const router = Router();
 
 router.get("/", controller.listar);
 router.post("/", validarTarefa, controller.criar);
+router.get("/usuario/:usuarioId", controller.listarPorUsuario);
 router.get("/:id", controller.buscar);
 router.patch("/:id", controller.atualizar);
 router.put("/:id", validarTarefa, controller.substituir);

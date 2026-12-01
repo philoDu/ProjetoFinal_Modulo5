@@ -14,6 +14,10 @@ export const tarefasRepository = {
     return tarefas.map(copiar);
   },
 
+  async listarPorUsuario(usuarioId) {
+    return tarefas.filter((t) => t.criadoPor === usuarioId).map(copiar);
+  },
+
   async buscarPorId(id) {
     const tarefa = tarefas.find((t) => t.id === id);
     return tarefa ? copiar(tarefa) : null;
@@ -54,6 +58,13 @@ export const tarefasRepository = {
 
   async idsExistentes(ids) {
     return ids.filter((id) => tarefas.some((t) => t.id === id));
+  },
+
+  async existeComUsuario(usuarioId) {
+    return tarefas.some(
+      (t) =>
+        t.criadoPor === usuarioId || (t.responsaveis ?? []).includes(usuarioId),
+    );
   },
 
   async removerDosVinculos(id) {
