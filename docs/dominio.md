@@ -69,11 +69,11 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 | `criadoPor` | id de usuário | Obrigatório; usuário existente; não muda depois da criação. Preenchido com o usuário autenticado (RN02); se vier no corpo, é ignorado |
 | `responsaveis` | lista de ids de usuários | Opcional; só usuários existentes, sem repetição |
 | `equipes` | lista de ids de equipes | Calculado a partir dos responsáveis; não é informado diretamente **(futuro: depende de usuários e equipes)** |
-| `dataInicio` | data (`AAAA-MM-DD`) | Opcional |
-| `dataEntrega` | data (`AAAA-MM-DD`) | Obrigatória; padrão: 30 dias após a criação |
-| `pontos` | número | Opcional; maior ou igual a zero, com até duas casas decimais |
+| `dataInicio` | data (`AAAA-MM-DD`) | Padrão: a data de criação (RN03); obrigatória para concluir (RN14) |
+| `dataEntrega` | data (`AAAA-MM-DD`) | Obrigatória; padrão: 30 dias após a criação (RN03) |
+| `pontos` | número | Maior ou igual a zero, com até duas casas decimais; obrigatório para concluir (RN14) |
 | `vinculadas` | lista de ids de tarefas | Opcional |
-| `solucao` | texto | Obrigatória ao concluir um chamado; opcional nos demais tipos |
+| `solucao` | texto | Em todos os tipos; opcional, mas obrigatória para concluir (RN14) |
 | `concluidaEm` | data e hora | Preenchido pelo sistema ao concluir |
 | `criadoEm`, `atualizadoEm` | data e hora | Gerados pelo sistema |
 
@@ -94,7 +94,8 @@ erDiagram
 ### Criação
 
 - **RN01** — Para criar uma tarefa, bastam o título e o projeto. Todos os demais campos têm valor padrão ou são opcionais. **(futuro: o projeto passa a ser exigido quando a entidade Projeto existir; por enquanto, basta o título)**
-- **RN02** — O campo `criadoPor` é preenchido automaticamente com o usuário autenticado e não pode ser alterado.- **RN03** — Se a data de entrega não for informada, ela recebe a data de criação acrescida de 30 dias.
+- **RN02** — O campo `criadoPor` é preenchido automaticamente com o usuário autenticado e não pode ser alterado.
+- **RN03** — Se a data de início não for informada, ela recebe a data de criação; se a data de entrega não for informada, ela recebe a data de criação acrescida de 30 dias.
 - **RN04** — O código da tarefa é sequencial e nunca é reutilizado, mesmo após exclusões.
 
 ### Datas
@@ -125,8 +126,9 @@ erDiagram
 
 ### Conclusão
 
-- **RN14** — Um chamado só pode ser concluído com a solução preenchida.
+- **RN14** — Uma tarefa (de qualquer tipo) só pode ser concluída com a solução, os pontos, a data de início e a data de entrega preenchidos.
 - **RN15** — Ao concluir uma tarefa, o sistema registra a data e a hora em `concluidaEm`. Se ela for reaberta, o campo é apagado.
+- **RN18** — Uma tarefa concluída sem responsável recebe automaticamente como responsável o usuário que a concluiu.
 
 ## Relatórios **(futuro)**
 

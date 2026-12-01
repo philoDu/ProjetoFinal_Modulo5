@@ -1,4 +1,5 @@
 import express from "express";
+import cors from "cors";
 import { estadoBanco } from "./config/database.js";
 import logger from "./middlewares/logger.js";
 import rotaNaoEncontrada from "./middlewares/rotaNaoEncontrada.js";
@@ -14,6 +15,9 @@ const app = express();
 app.disable("x-powered-by");
 
 app.use(logger);
+// O navegador só deixa o front (outro endereço) ler as respostas da API
+// se ela autorizar a origem dele; outras origens são bloqueadas
+app.use(cors({ origin: env.corsOrigens }));
 app.use(express.json());
 
 app.get("/", (_req, res) => {

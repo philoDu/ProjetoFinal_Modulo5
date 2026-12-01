@@ -202,7 +202,7 @@ Use o `TOKEN` obtido em [Antes de começar](#antes-de-começar-criar-uma-conta-e
 
 7. **Página inicial:** <http://localhost:3000> mostra o texto "API Gerenciador de Tarefas".
 
-Outros casos de erro (pontos com mais de duas casas, data de entrega anterior à de início, chamado concluído sem solução, `id` inválido) estão nos [exemplos de `curl`](#exemplos-com-curl).
+Outros casos de erro (pontos com mais de duas casas, data de entrega anterior à de início, tarefa concluída sem solução ou sem pontos, `id` inválido) estão nos [exemplos de `curl`](#exemplos-com-curl).
 
 ### Entrega 4: validações nos models, usuários e relação com as tarefas
 
@@ -325,6 +325,7 @@ Definidas no arquivo `.env`, criado a partir do [`.env.example`](.env.example). 
 | `NODE_ENV` | Ambiente de execução. Com `production`, a API desiste da conexão após 5 tentativas; com qualquer outro valor, tenta indefinidamente. Aparece no `/health` como `ambiente`. | `development` |
 | `JWT_SECRET` | Segredo que assina e confere os tokens. **Obrigatório e sem valor padrão:** sem ele, a API não sobe. Quem o conhece consegue gerar tokens válidos, por isso nunca vai para o Git | um marcador, a trocar |
 | `JWT_EXPIRA` | Validade do token, no formato do `jsonwebtoken` (`1h`, `30m`, `7d`) | `1h` |
+| `CORS_ORIGENS` | Endereços do [frontend](https://github.com/philoDu/ProjetoFinal_Modulo4) autorizados a chamar a API pelo navegador, separados por vírgula (só a origem, sem caminho) | `http://localhost:5173` |
 
 Para gerar um `JWT_SECRET` aleatório:
 
@@ -512,7 +513,7 @@ Erros possíveis (`400`):
 | `responsaveis` ou `vinculadas` que não são lista | `O campo 'responsaveis' deve ser uma lista.` |
 | `vinculadas` com itens que não são texto | `O campo 'vinculadas' deve conter apenas ids de tarefas.` |
 | `vinculadas` com ids de tarefas que não existem | `Tarefas vinculadas não encontradas: <ids>.` |
-| Chamado criado ou atualizado como `concluida` sem `solucao` (RN14) | `Um chamado só pode ser concluído com a solução preenchida.` |
+| Tarefa criada ou atualizada como `concluida` sem `solucao`, `pontos`, `dataInicio` ou `dataEntrega` (RN14) | `Para concluir a tarefa, preencha: <campos>.` |
 | Campo recusado pelo schema (por exemplo, tipo incompatível) | `Dados inválidos.` com o objeto `campos` |
 | JSON mal formatado | `O corpo da requisição não é um JSON válido.` |
 
@@ -538,7 +539,7 @@ Corpo:
 { "status": "concluida" }
 ```
 
-Resposta `200`: a tarefa atualizada. Ao passar para `concluida`, `concluidaEm` recebe a data e a hora atuais; ao sair de `concluida`, volta a `null` (RN15).
+Resposta `200`: a tarefa atualizada. Ao passar para `concluida`, `concluidaEm` recebe a data e a hora atuais; ao sair de `concluida`, volta a `null` (RN15). Se ela for concluída sem responsável, quem a concluiu (o usuário do token) vira o responsável (RN18).
 
 ### `PUT /tarefas/:id`
 
@@ -666,8 +667,8 @@ curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "
 # 400: data de entrega anterior à data de início
 curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","dataInicio":"2026-12-10","dataEntrega":"2026-12-01"}'
 
-# 400: chamado concluído sem solução
-curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","tipo":"chamado","status":"concluida"}'
+# 400: tarefa concluída sem solução e sem pontos
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","status":"concluida"}'
 
 # 400: JSON mal formatado (vírgula sobrando)
 curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"x",}'
@@ -716,7 +717,7 @@ Todos os exemplos podem ser reproduzidos no [Insomnia](https://insomnia.rest/), 
 
 ## Modelo da tarefa
 
-A referência completa das entidades e das regras de negócio (RN01 a RN17) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
+A referência completa das entidades e das regras de negócio (RN01 a RN18) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
 
 | Campo | Tipo | Padrão | Observações |
 |---|---|---|---|
@@ -730,11 +731,11 @@ A referência completa das entidades e das regras de negócio (RN01 a RN17) est�
 | `prioridade` | texto | `media` | `baixa`, `media`, `alta` ou `critica` |
 | `criadoPor` | id de usuário | usuário do token | Preenchido pelo sistema com o usuário autenticado; não muda depois da criação (RN02). Na resposta, `{ id, nome, email }` |
 | `responsaveis` | lista de ids de usuários | `[]` | Só usuários existentes, sem repetição. Na resposta, cada um vem como `{ id, nome, email }` |
-| `dataInicio` | data `AAAA-MM-DD` | `null` | |
+| `dataInicio` | data `AAAA-MM-DD` | data da criação, no horário de Brasília | Obrigatória para concluir (RN03, RN14) |
 | `dataEntrega` | data `AAAA-MM-DD` | criação + 30 dias, no horário de Brasília | Não pode ser anterior à `dataInicio` (RN03, RN05) |
 | `pontos` | número | `null` | ≥ 0, até duas casas decimais; armazenado em centésimos (2,5 → `250`) e convertido na entrada e na saída (RN12, RN13) |
 | `vinculadas` | lista de ids de tarefas | `[]` | Só ids de tarefas existentes, sem repetição; não pode conter o próprio `id` (RN10) |
-| `solucao` | texto | `""` | Obrigatória para concluir um `chamado` (RN14) |
+| `solucao` | texto | `""` | Em todos os tipos; obrigatória para concluir, junto com os `pontos` e as datas (RN14) |
 | `concluidaEm` | data e hora | `null` | Preenchido pelo sistema ao concluir e apagado ao reabrir (RN15) |
 | `criadoEm`, `atualizadoEm` | data e hora | gerados | Mantidos pelo Mongoose |
 
@@ -770,7 +771,7 @@ Em texto: `Cliente → logger → express.json → autenticar → router /tarefa
 | `src/middlewares/` | `logger` (registra cada requisição), `autenticar` (exige o token JWT), `validarTarefa`, `validarUsuario` e `validarLogin` (formato da entrada), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON, inclusive os do Mongoose e o `409` de valor duplicado) |
 | `src/routes/` | `express.Router` com as rotas de `/auth`, `/tarefas` e `/usuarios` |
 | `src/controllers/` | Traduz entre HTTP e o service: lê `params`, `body` e o usuário autenticado e escolhe o código da resposta |
-| `src/services/` | Regras de negócio (RN01 a RN17): valores padrão, validações, pontos em centésimos, conclusão, criador e responsáveis existentes, e-mail único, cada usuário só altera o próprio cadastro. `authService` cuida do cadastro e do login (*hash* com bcrypt) |
+| `src/services/` | Regras de negócio (RN01 a RN18): valores padrão, validações, pontos em centésimos, conclusão (campos obrigatórios e responsável automático), criador e responsáveis existentes, e-mail único, cada usuário só altera o próprio cadastro. `authService` cuida do cadastro e do login (*hash* com bcrypt) |
 | `src/repositories/` | Acesso aos dados, inclusive o `populate` dos usuários. `tarefasMongoRepository.js` e `usuariosMongoRepository.js` são os usados. `tarefasMemoryRepository.js` é a implementação em memória da entrega 2, mantida de propósito para testes futuros; os dois têm a mesma interface |
 | `src/models/` | Schemas do Mongoose, com validações e mensagens em português: `Tarefa` (com a referência `criadoPor` e índice), `Usuario` (e-mail único e senha guardada como *hash*, fora das consultas por padrão) e `Contador` (gera o código sequencial `TF-n`) |
 | `src/utils/` | `AppError` (erro com código HTTP, lançado pelo service) e `token.js` (gera e confere os tokens JWT) |
@@ -934,6 +935,11 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 - `criadoPor` preenchido a partir do token (RN02 completa) e nova regra RN17: cada usuário só altera ou exclui o próprio cadastro (`403`).
 - `JWT_SECRET` e `JWT_EXPIRA` no `.env`; o `.env.example` traz só um marcador, e a API não sobe sem o segredo.
 
+### Integração com o frontend
+
+- O [frontend em Vue](https://github.com/philoDu/ProjetoFinal_Modulo4) passou a consumir esta API com o Axios, no lugar do `localStorage`: cadastro, login, quadro, criação, edição e exclusão de tarefas.
+- CORS liberado só para os endereços de `CORS_ORIGENS`.
+
 ## Próximos passos
 
 ### Durante o curso
@@ -942,7 +948,6 @@ Seguindo as entregas que forem liberadas:
 
 - **Equipes e projetos:** novas entidades descritas no [`docs/dominio.md`](docs/dominio.md), com o `projeto` obrigatório na tarefa e as equipes calculadas a partir dos responsáveis (RN07 a RN09).
 - **Relatórios:** produção por equipe e por usuário (tarefas concluídas e soma dos pontos), com filtro por período.
-- **Integração com o frontend:** o [frontend em Vue](https://github.com/philoDu/ProjetoFinal_Modulo4) passa a consumir esta API com o Axios, no lugar do `localStorage`, e a API libera o acesso do frontend por CORS.
 - **Publicação:** a API e o frontend no [Render](https://render.com/), com o banco no [MongoDB Atlas](https://www.mongodb.com/atlas). A API usará `MONGODB_URI` com o endereço do Atlas, `NODE_ENV=production` e um `JWT_SECRET` próprio, cadastrados no painel do Render.
 - **Segurança da conta:** troca de senha e limite de tentativas de login.
 

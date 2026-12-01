@@ -32,10 +32,9 @@ function filtrarCampos(dados) {
       CAMPOS_EDITAVEIS.includes(campo),
     ),
   );
-  // Formulários mandam "" quando a data fica em branco:
-  // início vazio = sem data; entrega vazia = não informada (vale o padrão
-  // na criação e no PUT, e a data atual no PATCH)
-  if (campos.dataInicio === "") campos.dataInicio = null;
+  // Formulários mandam "" quando a data fica em branco: conta como não
+  // informada (vale o padrão na criação e no PUT, e a data atual no PATCH)
+  if (campos.dataInicio === "") delete campos.dataInicio;
   if (campos.dataEntrega === "") delete campos.dataEntrega;
   return campos;
 }
@@ -57,7 +56,7 @@ function dataMaisDias(dias, base = new Date()) {
     .slice(0, 10);
 }
 
-// RN01 e RN03: valores padrão dos campos editáveis
+// RN01 e RN03: valores padrão dos campos editáveis (datas a partir da criação)
 function valoresPadrao(criadoEm) {
   return {
     tipo: "tarefa",
@@ -66,7 +65,7 @@ function valoresPadrao(criadoEm) {
     status: "a-fazer",
     prioridade: "media",
     responsaveis: [],
-    dataInicio: null,
+    dataInicio: dataMaisDias(0, criadoEm),
     dataEntrega: dataMaisDias(30, criadoEm),
     pontos: null,
     vinculadas: [],
@@ -188,17 +187,27 @@ function validar(tarefa) {
   if (tarefa.id && tarefa.vinculadas.includes(tarefa.id)) {
     throw new AppError("Uma tarefa não pode ser vinculada a si mesma.");
   }
-  // RN14
-  const temSolucao =
-    typeof tarefa.solucao === "string" && tarefa.solucao.trim() !== "";
-  if (
-    tarefa.tipo === "chamado" &&
-    tarefa.status === "concluida" &&
-    !temSolucao
-  ) {
-    throw new AppError(
-      "Um chamado só pode ser concluído com a solução preenchida.",
-    );
+  // RN14: para concluir, todos estes campos precisam estar preenchidos
+  if (tarefa.status === "concluida") {
+    const faltando = [];
+    if (typeof tarefa.solucao !== "string" || tarefa.solucao.trim() === "") {
+      faltando.push("solução");
+    }
+    if (tarefa.pontos == null) faltando.push("pontos");
+    if (!tarefa.dataInicio) faltando.push("data de início");
+    if (!tarefa.dataEntrega) faltando.push("data de entrega");
+    if (faltando.length > 0) {
+      throw new AppError(
+        `Para concluir a tarefa, preencha: ${faltando.join(", ")}.`,
+      );
+    }
+  }
+}
+
+// RN18: concluída sem responsável? Quem concluiu vira o responsável
+function atribuirQuemConclui(tarefa, usuarioId) {
+  if (tarefa.status === "concluida" && tarefa.responsaveis.length === 0) {
+    tarefa.responsaveis = [usuarioId];
   }
 }
 
@@ -265,6 +274,7 @@ export async function criar(dados, usuarioId) {
   };
   normalizar(tarefa);
   validar(tarefa);
+  atribuirQuemConclui(tarefa, usuarioId);
   await validarVinculadas(tarefa.vinculadas);
   await validarUsuarios(tarefa);
   aplicarConclusao(tarefa, null);
@@ -272,12 +282,14 @@ export async function criar(dados, usuarioId) {
   return paraSaida(criada);
 }
 
-// Grava a nova versão da tarefa, partindo da versão atual guardada no banco
-async function salvar(id, anterior, nova) {
+// Grava a nova versão da tarefa, partindo da versão atual guardada no banco.
+// usuarioId: quem está alterando (do token), usado na RN18
+async function salvar(id, anterior, nova, usuarioId) {
   // RN02: o criador não muda depois da criação
   nova.criadoPor = anterior.criadoPor;
   normalizar(nova);
   validar(nova);
+  atribuirQuemConclui(nova, usuarioId);
   await validarVinculadas(nova.vinculadas);
   await validarUsuarios(nova);
   aplicarConclusao(nova, anterior);
@@ -305,21 +317,21 @@ async function buscarAtual(id) {
 }
 
 // PATCH: altera só os campos enviados
-export async function atualizar(id, dados) {
+export async function atualizar(id, dados, usuarioId) {
   const anterior = await buscarAtual(id);
   const nova = { ...anterior, ...filtrarCampos(dados) };
-  return salvar(id, anterior, nova);
+  return salvar(id, anterior, nova, usuarioId);
 }
 
 // PUT: substitui a tarefa; os campos não enviados voltam ao valor padrão
-export async function substituir(id, dados) {
+export async function substituir(id, dados, usuarioId) {
   const anterior = await buscarAtual(id);
   const nova = {
     ...anterior,
     ...valoresPadrao(anterior.criadoEm),
     ...filtrarCampos(dados),
   };
-  return salvar(id, anterior, nova);
+  return salvar(id, anterior, nova, usuarioId);
 }
 
 export async function excluir(id) {

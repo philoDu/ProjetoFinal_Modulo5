@@ -18,12 +18,15 @@ export async function criar(req, res) {
   res.status(201).json(tarefa);
 }
 
+// O usuário do token vai junto: quem conclui sem responsável é atribuído (RN18)
 export async function atualizar(req, res) {
-  res.json(await tarefasService.atualizar(req.params.id, req.body));
+  const { id } = req.params;
+  res.json(await tarefasService.atualizar(id, req.body, req.usuarioId));
 }
 
 export async function substituir(req, res) {
-  res.json(await tarefasService.substituir(req.params.id, req.body));
+  const { id } = req.params;
+  res.json(await tarefasService.substituir(id, req.body, req.usuarioId));
 }
 
 export async function excluir(req, res) {

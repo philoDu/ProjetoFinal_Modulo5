@@ -9,4 +9,10 @@ export const env = {
   // Sem valor padrão: um segredo conhecido deixaria qualquer um forjar tokens
   jwtSecret: process.env.JWT_SECRET,
   jwtExpira: process.env.JWT_EXPIRA || "1h",
+  // Endereços do front autorizados a chamar a API pelo navegador (CORS),
+  // separados por vírgula. Ex.: http://localhost:5173,https://x.github.io
+  corsOrigens: (process.env.CORS_ORIGENS || "http://localhost:5173")
+    .split(",")
+    .map((origem) => origem.trim())
+    .filter(Boolean),
 };
