@@ -52,12 +52,14 @@ export async function buscarPorId(id) {
   return usuario;
 }
 
-export async function criar(dados) {
+// Chamado só pelo registro (authService), que já gerou o hash da senha.
+// A senha fica fora dos CAMPOS_EDITAVEIS: nunca vem direto do cliente.
+export async function criar(dados, senhaHash) {
   const usuario = filtrarCampos(dados);
   normalizar(usuario);
   validar(usuario);
   await garantirEmailUnico(usuario.email);
-  return usuariosRepository.criar(usuario);
+  return usuariosRepository.criar({ ...usuario, senha: senhaHash });
 }
 
 // Valida e grava a nova versão de um usuário que já existe
@@ -71,21 +73,32 @@ async function salvar(id, usuario) {
   return salvo;
 }
 
-// PATCH: altera só os campos enviados
-export async function atualizar(id, dados) {
+// RN17: busca o usuário (404 se não existir) e confere se é o próprio
+// usuário autenticado (403 se for outra pessoa)
+async function buscarProprio(id, usuarioId) {
   const atual = await buscarPorId(id);
+  if (atual.id !== usuarioId) {
+    throw new AppError("Você só pode alterar o seu próprio usuário.", 403);
+  }
+  return atual;
+}
+
+// PATCH: altera só os campos enviados
+export async function atualizar(id, dados, usuarioId) {
+  const atual = await buscarProprio(id, usuarioId);
   const usuario = { ...atual, ...filtrarCampos(dados) };
   return salvar(atual.id, usuario);
 }
 
 // PUT: substitui o usuário; nome e email precisam vir no corpo
-export async function substituir(id, dados) {
-  const atual = await buscarPorId(id);
+export async function substituir(id, dados, usuarioId) {
+  const atual = await buscarProprio(id, usuarioId);
   const usuario = filtrarCampos(dados);
   return salvar(atual.id, usuario);
 }
 
-export async function excluir(id) {
+export async function excluir(id, usuarioId) {
+  await buscarProprio(id, usuarioId);
   // RN16: não deixar tarefas apontando para um usuário inexistente
   if (await tarefasRepository.existeComUsuario(id)) {
     throw new AppError(

@@ -18,7 +18,6 @@ const CAMPOS_EDITAVEIS = [
   "projeto",
   "status",
   "prioridade",
-  "criadoPor", // RN02 parcial: vem no corpo até existir autenticação
   "responsaveis",
   "dataInicio",
   "dataEntrega",
@@ -256,9 +255,14 @@ async function validarUsuarios(tarefa) {
   }
 }
 
-export async function criar(dados) {
-  // O que o cliente enviar substitui os valores padrão
-  const tarefa = { ...valoresPadrao(), ...filtrarCampos(dados) };
+export async function criar(dados, usuarioId) {
+  // O que o cliente enviar substitui os valores padrão.
+  // RN02: o criador é o usuário autenticado, nunca um valor do corpo
+  const tarefa = {
+    ...valoresPadrao(),
+    ...filtrarCampos(dados),
+    criadoPor: usuarioId,
+  };
   normalizar(tarefa);
   validar(tarefa);
   await validarVinculadas(tarefa.vinculadas);

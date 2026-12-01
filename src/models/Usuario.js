@@ -16,6 +16,14 @@ const usuarioSchema = new mongoose.Schema(
       unique: true,
       match: [FORMATO_EMAIL, "E-mail inválido."],
     },
+    // Guarda só o hash do bcrypt, nunca a senha em texto.
+    // select: false: as consultas não trazem a senha, a não ser que peçam
+    // explicitamente com .select("+senha") (só o login faz isso)
+    senha: {
+      type: String,
+      required: [true, "A senha é obrigatória."],
+      select: false,
+    },
   },
   {
     timestamps: { createdAt: "criadoEm", updatedAt: "atualizadoEm" },

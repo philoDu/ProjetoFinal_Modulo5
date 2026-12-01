@@ -33,9 +33,11 @@ Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 
 - **[MongoDB 8](https://www.mongodb.com/)**: banco de dados de documentos
 - **[Mongoose 9](https://mongoosejs.com/)**: conexão e modelagem dos dados
 - **[dotenv](https://github.com/motdotla/dotenv)**: configuração por variáveis de ambiente
+- **[jsonwebtoken](https://github.com/auth0/node-jsonwebtoken)**: geração e conferência dos tokens JWT
+- **[bcryptjs](https://github.com/dcodeIO/bcrypt.js)**: *hash* das senhas (JavaScript puro, sem compilação nativa)
 - **[Docker](https://www.docker.com/) e Docker Compose**: ambiente em containers
 
-Desenvolvido em **Ubuntu no WSL 2**, com Docker Desktop integrado ao WSL.
+Desenvolvido com Docker Desktop, no **Ubuntu (WSL 2)** e, na reta final, no **Windows**.
 
 ## Como executar
 
@@ -62,7 +64,7 @@ cd ProjetoFinal_Modulo5
 | Linux, macOS, WSL, Git Bash, PowerShell | `cp .env.example .env` |
 | Prompt de Comando (cmd) do Windows | `copy .env.example .env` |
 
-Os valores do modelo já funcionam; não é preciso editar nada. O `.env` não é versionado (está no `.gitignore`), por isso precisa ser criado em cada máquina. Sem ele, o Compose recusa a subida com a mensagem `env file ... .env not found`.
+Os valores do modelo já funcionam para testar na própria máquina; não é preciso editar nada. Para uso real, troque o `JWT_SECRET` por um valor aleatório ([como gerar](#variáveis-de-ambiente)). O `.env` não é versionado (está no `.gitignore`), por isso precisa ser criado em cada máquina. Sem ele, o Compose recusa a subida com a mensagem `env file ... .env not found`.
 
 **3. Construir e subir a API e o banco**
 
@@ -76,7 +78,7 @@ Na primeira vez, o Docker baixa as imagens do Node e do MongoDB, o que pode leva
 
 - Página inicial: <http://localhost:3000>
 - Diagnóstico: <http://localhost:3000/health>, que deve mostrar `"mongo": "conectado"`
-- Tarefas: <http://localhost:3000/tarefas>
+- As rotas de `/tarefas` e `/usuarios` exigem login (token JWT); pelo navegador, respondem `401`. Use o [Roteiro de validação](#roteiro-de-validação).
 
 Para conferir os containers e acompanhar os logs:
 
@@ -124,6 +126,16 @@ Não rode os dois modos ao mesmo tempo: o container `api` e o `npm run dev` disp
 
 Com a aplicação rodando ([Como executar](#como-executar)), estes passos conferem cada entrega. Os comandos usam `curl`, que funciona em Linux, macOS, WSL e Git Bash. No Windows PowerShell, use os [equivalentes com `Invoke-RestMethod`](#no-windows-powershell). Tudo também pode ser feito no Insomnia ([como reproduzir](#no-insomnia-ou-ferramentas-equivalentes)).
 
+### Antes de começar: criar uma conta e obter o token
+
+Desde a entrega 5, as rotas de `/tarefas` e `/usuarios` exigem um token JWT; só `/`, `/health` e `/auth` são públicas. Crie uma conta: a resposta `201` traz o `token` e o `usuario`.
+
+```sh
+curl -i -X POST http://localhost:3000/auth/registro -H "Content-Type: application/json" -d '{"nome":"Professor","email":"professor@exemplo.com","senha":"senha123"}'
+```
+
+Anote o `token` como **`TOKEN`** e o `usuario.id` como **`USUARIO_ID`**. Nos comandos seguintes, troque `TOKEN` e `USUARIO_ID` por esses valores (sem aspas). O token vale por 1 hora; depois disso, faça login de novo ([entrega 5](#entrega-5-autenticação-e-segurança-com-jwt), passo 2).
+
 ### Entrega 1: ambiente com Docker, página inicial e `/health`
 
 1. `docker compose ps` mostra **dois** containers em execução: `taskflow-api` e `taskflow-mongo` (este como `healthy`).
@@ -135,13 +147,13 @@ Com a aplicação rodando ([Como executar](#como-executar)), estes passos confer
 1. O middleware de validação recusa uma tarefa sem título, com `400` e `{"erro":"O título é obrigatório."}`:
 
    ```sh
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"tipo":"bug"}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"tipo":"bug"}'
    ```
 
 2. O middleware de erros responde em JSON a um corpo mal formatado (`400`) e o de rota não encontrada, a um caminho inexistente (`404`):
 
    ```sh
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"x",}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"x",}'
    curl -i http://localhost:3000/rota-que-nao-existe
    ```
 
@@ -151,45 +163,41 @@ As rotas ficam em [`src/routes/tarefasRoutes.js`](src/routes/tarefasRoutes.js) e
 
 ### Entrega 3: CRUD completo no MongoDB
 
-Desde a entrega 4, toda tarefa tem um criador (`criadoPor`). Por isso, crie antes um usuário e anote o `id` devolvido como `USUARIO_ID`:
+Use o `TOKEN` obtido em [Antes de começar](#antes-de-começar-criar-uma-conta-e-obter-o-token).
 
-```sh
-curl -i -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"Professor","email":"professor@exemplo.com"}'
-```
-
-1. **Criar:** troque `USUARIO_ID` e anote o `id` da tarefa devolvida (resposta `201`).
+1. **Criar:** anote o `id` da tarefa devolvida (resposta `201`).
 
    ```sh
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Tarefa de teste","prioridade":"alta","criadoPor":"USUARIO_ID"}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"Tarefa de teste","prioridade":"alta"}'
    ```
 
 2. **Listar** e **buscar** (troque `ID` pelo `id` anotado):
 
    ```sh
-   curl http://localhost:3000/tarefas
-   curl http://localhost:3000/tarefas/ID
+   curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas
+   curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/ID
    ```
 
 3. **Conferir no banco:** no MongoDB Compass, conecte em `mongodb://localhost:27017` e abra `taskflow` → `tarefas`. A tarefa criada aparece lá ([passo a passo](#visualizando-os-dados-no-mongodb)).
 4. **Atualizar:** a resposta `200` traz `"status": "concluida"` e `concluidaEm` preenchido.
 
    ```sh
-   curl -X PATCH http://localhost:3000/tarefas/ID -H "Content-Type: application/json" -d '{"status":"concluida"}'
+   curl -X PATCH http://localhost:3000/tarefas/ID -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"status":"concluida"}'
    ```
 
-5. **Persistência:** os dados sobrevivem ao reinício dos containers.
+5. **Persistência:** os dados sobrevivem ao reinício dos containers (o token continua valendo, porque não fica guardado no servidor).
 
    ```sh
    docker compose down
    docker compose up -d
-   curl http://localhost:3000/tarefas/ID
+   curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/ID
    ```
 
 6. **Excluir:** a resposta é `204`, e buscar a tarefa de novo dá `404`.
 
    ```sh
-   curl -i -X DELETE http://localhost:3000/tarefas/ID
-   curl -i http://localhost:3000/tarefas/ID
+   curl -i -X DELETE -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/ID
+   curl -i -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/ID
    ```
 
 7. **Página inicial:** <http://localhost:3000> mostra o texto "API Gerenciador de Tarefas".
@@ -198,34 +206,34 @@ Outros casos de erro (pontos com mais de duas casas, data de entrega anterior à
 
 ### Entrega 4: validações nos models, usuários e relação com as tarefas
 
-Use o `USUARIO_ID` criado no início da entrega 3.
+Use o `TOKEN` e o `USUARIO_ID` de [Antes de começar](#antes-de-começar-criar-uma-conta-e-obter-o-token). Desde a entrega 5, os usuários são criados pelo cadastro (`/auth/registro`), e não mais pelo `POST /usuarios`.
 
 1. **Validação no model `Tarefa`:** título com menos de 3 caracteres é recusado com `400`.
 
    ```sh
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"ab","criadoPor":"USUARIO_ID"}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"ab"}'
    ```
 
 2. **Model `Usuario`:** e-mail inválido dá `400`; e-mail repetido, mesmo em maiúsculas, dá `409`.
 
    ```sh
-   curl -i -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"X","email":"sem-arroba"}'
-   curl -i -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"Outro","email":"PROFESSOR@exemplo.com"}'
+   curl -i -X POST http://localhost:3000/auth/registro -H "Content-Type: application/json" -d '{"nome":"X","email":"sem-arroba","senha":"senha123"}'
+   curl -i -X POST http://localhost:3000/auth/registro -H "Content-Type: application/json" -d '{"nome":"Outro","email":"PROFESSOR@exemplo.com","senha":"senha123"}'
    ```
 
-3. **Rotas de usuários:** listar, buscar e atualizar.
+3. **Rotas de usuários:** listar, buscar e atualizar o próprio cadastro.
 
    ```sh
-   curl http://localhost:3000/usuarios
-   curl http://localhost:3000/usuarios/USUARIO_ID
-   curl -X PATCH http://localhost:3000/usuarios/USUARIO_ID -H "Content-Type: application/json" -d '{"nome":"Professor Avaliador"}'
+   curl -H "Authorization: Bearer TOKEN" http://localhost:3000/usuarios
+   curl -H "Authorization: Bearer TOKEN" http://localhost:3000/usuarios/USUARIO_ID
+   curl -X PATCH http://localhost:3000/usuarios/USUARIO_ID -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"nome":"Professor Avaliador"}'
    ```
 
-4. **Relação tarefa–usuário:** a tarefa exige um criador existente, e a resposta traz o nome e o e-mail dele (`populate`).
+4. **Relação tarefa–usuário:** os responsáveis precisam ser usuários existentes, e a resposta traz o nome e o e-mail do criador e dos responsáveis (`populate`).
 
    ```sh
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Sem criador"}'
-   curl -i -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"Com responsável","criadoPor":"USUARIO_ID","responsaveis":["USUARIO_ID"]}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"Responsável inexistente","responsaveis":["000000000000000000000000"]}'
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"Com responsável","responsaveis":["USUARIO_ID"]}'
    ```
 
    O primeiro dá `400`; o segundo, `201`, com `"criadoPor": { "id", "nome", "email" }`.
@@ -233,16 +241,59 @@ Use o `USUARIO_ID` criado no início da entrega 3.
 5. **Tarefas de um usuário:**
 
    ```sh
-   curl http://localhost:3000/tarefas/usuario/USUARIO_ID
+   curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/usuario/USUARIO_ID
    ```
 
 6. **Usuário com tarefas não pode ser excluído** (RN16): a resposta é `409`.
 
    ```sh
-   curl -i -X DELETE http://localhost:3000/usuarios/USUARIO_ID
+   curl -i -X DELETE -H "Authorization: Bearer TOKEN" http://localhost:3000/usuarios/USUARIO_ID
    ```
 
 7. **No Compass:** a coleção `usuarios` aparece no banco `taskflow`, e cada tarefa guarda o `criadoPor` como `ObjectId`.
+
+### Entrega 5: autenticação e segurança com JWT
+
+1. **Rotas protegidas:** sem token ou com um token inválido, a resposta é `401`.
+
+   ```sh
+   curl -i http://localhost:3000/tarefas
+   curl -i -H "Authorization: Bearer token-falso" http://localhost:3000/tarefas
+   ```
+
+2. **Login:** com a senha certa, `200` e um novo token; com a senha errada, `401` com `E-mail ou senha incorretos.` (a mesma mensagem de um e-mail não cadastrado).
+
+   ```sh
+   curl -i -X POST http://localhost:3000/auth/login -H "Content-Type: application/json" -d '{"email":"professor@exemplo.com","senha":"senha123"}'
+   curl -i -X POST http://localhost:3000/auth/login -H "Content-Type: application/json" -d '{"email":"professor@exemplo.com","senha":"errada"}'
+   ```
+
+3. **Senha validada no cadastro:** menos de 6 caracteres dá `400`.
+
+   ```sh
+   curl -i -X POST http://localhost:3000/auth/registro -H "Content-Type: application/json" -d '{"nome":"Aluno","email":"aluno@exemplo.com","senha":"123"}'
+   ```
+
+4. **Criador vindo do token (RN02):** mesmo que o corpo traga outro `criadoPor`, a tarefa é criada em nome do usuário do token (resposta `201` com `"criadoPor"` do Professor).
+
+   ```sh
+   curl -i -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"Criador do token","criadoPor":"000000000000000000000000"}'
+   ```
+
+5. **Cada usuário só altera o próprio cadastro (RN17):** cadastre um segundo usuário e anote o `token` dele como `TOKEN2`. Com ele, tentar alterar o Professor dá `403`.
+
+   ```sh
+   curl -X POST http://localhost:3000/auth/registro -H "Content-Type: application/json" -d '{"nome":"Aluno","email":"aluno@exemplo.com","senha":"senha123"}'
+   curl -i -X PATCH http://localhost:3000/usuarios/USUARIO_ID -H "Authorization: Bearer TOKEN2" -H "Content-Type: application/json" -d '{"nome":"Outro nome"}'
+   ```
+
+6. **Senha guardada como *hash*:** a senha nunca aparece nas respostas da API, e no banco fica só o *hash* do bcrypt (começa com `$2b$10$`).
+
+   ```sh
+   docker compose exec mongo mongosh taskflow --quiet --eval "db.usuarios.find({}, { email: 1, senha: 1 }).toArray()"
+   ```
+
+7. **Segredo fora do código:** o `JWT_SECRET` vem do `.env` (o [`.env.example`](.env.example) traz só um marcador), e a API não sobe sem ele ([variáveis de ambiente](#variáveis-de-ambiente)).
 
 ## Diferenças em relação ao template do professor
 
@@ -272,15 +323,26 @@ Definidas no arquivo `.env`, criado a partir do [`.env.example`](.env.example). 
 | `PORT` | Porta em que a API escuta | `3000` |
 | `MONGODB_URI` | Endereço de conexão com o MongoDB, incluindo o nome do banco | `mongodb://localhost:27017/taskflow` |
 | `NODE_ENV` | Ambiente de execução. Com `production`, a API desiste da conexão após 5 tentativas; com qualquer outro valor, tenta indefinidamente. Aparece no `/health` como `ambiente`. | `development` |
+| `JWT_SECRET` | Segredo que assina e confere os tokens. **Obrigatório e sem valor padrão:** sem ele, a API não sobe. Quem o conhece consegue gerar tokens válidos, por isso nunca vai para o Git | um marcador, a trocar |
+| `JWT_EXPIRA` | Validade do token, no formato do `jsonwebtoken` (`1h`, `30m`, `7d`) | `1h` |
+
+Para gerar um `JWT_SECRET` aleatório:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
 Observações:
 
 - No Docker Compose, o `MONGODB_URI` é **substituído** por `mongodb://mongo:27017/taskflow`, porque dentro da rede do Compose o banco é encontrado pelo nome do serviço (`mongo`), não por `localhost`. Veja [`localhost` dentro e fora do container](#localhost-dentro-e-fora-do-container).
 - No Docker, mantenha `PORT=3000`: o mapeamento de portas do `docker-compose.yml` é fixo em `3000:3000`. Para usar outra porta na máquina, altere só o lado esquerdo do mapeamento (por exemplo `"3001:3000"`).
+- Na publicação (Render), o `.env` não é usado: as mesmas variáveis são cadastradas no painel do serviço, com um `JWT_SECRET` próprio.
 
 ## Referência da API
 
 URL base: `http://localhost:3000`. Os corpos de requisição e de resposta são JSON (`Content-Type: application/json`).
+
+Exceto `/`, `/health` e `/auth`, todas as rotas exigem o cabeçalho `Authorization: Bearer <token>`, com o token devolvido pelo cadastro ou pelo login ([autenticação](#autenticação-auth)).
 
 ### Resumo das rotas
 
@@ -288,28 +350,31 @@ URL base: `http://localhost:3000`. Os corpos de requisição e de resposta são 
 |---|---|---|---|
 | `GET` | `/` | Página inicial (HTML) | `200` |
 | `GET` | `/health` | Diagnóstico da API e do banco | `200` (ou `503` sem banco) |
+| `POST` | `/auth/registro` | Cadastra um usuário (`nome`, `email` e `senha`) e já devolve o token | `201` |
+| `POST` | `/auth/login` | Confere e-mail e senha e devolve um token | `200` |
 | `GET` | `/tarefas` | Lista todas as tarefas, das mais novas para as mais antigas | `200` |
 | `GET` | `/tarefas/usuario/:usuarioId` | Lista as tarefas criadas por um usuário | `200` |
-| `POST` | `/tarefas` | Cria uma tarefa (`titulo` e `criadoPor` obrigatórios) | `201` |
+| `POST` | `/tarefas` | Cria uma tarefa (`titulo` obrigatório; o criador vem do token) | `201` |
 | `GET` | `/tarefas/:id` | Busca uma tarefa pelo `id` | `200` |
 | `PATCH` | `/tarefas/:id` | Atualiza só os campos enviados; os demais são mantidos | `200` |
 | `PUT` | `/tarefas/:id` | Substitui a tarefa: exige o `titulo`, e os campos não enviados voltam ao valor padrão | `200` |
 | `DELETE` | `/tarefas/:id` | Exclui uma tarefa | `204` |
 | `GET` | `/usuarios` | Lista os usuários, em ordem de nome | `200` |
 | `GET` | `/usuarios/:id` | Busca um usuário pelo `id` | `200` |
-| `POST` | `/usuarios` | Cria um usuário (`nome` e `email` obrigatórios) | `201` |
-| `PATCH` | `/usuarios/:id` | Atualiza só os campos enviados | `200` |
-| `PUT` | `/usuarios/:id` | Substitui o usuário (`nome` e `email` obrigatórios) | `200` |
-| `DELETE` | `/usuarios/:id` | Exclui um usuário sem tarefas | `204` |
+| `PATCH` | `/usuarios/:id` | Atualiza só os campos enviados (só o próprio usuário, RN17) | `200` |
+| `PUT` | `/usuarios/:id` | Substitui o usuário (`nome` e `email` obrigatórios; só o próprio usuário) | `200` |
+| `DELETE` | `/usuarios/:id` | Exclui o próprio usuário, se ele não tiver tarefas | `204` |
 
 ### Códigos HTTP
 
 | Código | Quando acontece |
 |---|---|
 | `200 OK` | Leitura ou atualização bem-sucedida |
-| `201 Created` | Tarefa ou usuário criado |
+| `201 Created` | Tarefa criada ou usuário cadastrado |
 | `204 No Content` | Tarefa ou usuário excluído (resposta sem corpo) |
 | `400 Bad Request` | Dados inválidos, regra de negócio violada ou JSON mal formatado |
+| `401 Unauthorized` | Token ausente, inválido ou expirado, ou e-mail e senha incorretos no login |
+| `403 Forbidden` | Usuário autenticado tentando alterar ou excluir outro usuário (RN17) |
 | `404 Not Found` | Tarefa ou usuário inexistente, `id` em formato inválido ou rota inexistente |
 | `409 Conflict` | E-mail já cadastrado, ou exclusão de um usuário que tem tarefas (RN16) |
 | `500 Internal Server Error` | Erro inesperado (detalhes no log da API) ou banco indisponível |
@@ -331,6 +396,42 @@ Quando a validação do schema (Mongoose) recusa algum campo, a resposta traz ta
 
 O mesmo formato aparece no `409` de valor duplicado detectado pelo banco (índice único).
 
+### Autenticação: `/auth`
+
+**`POST /auth/registro`** cadastra um usuário. Corpo:
+
+```json
+{ "nome": "Felipe Duarte", "email": "felipe@email.com", "senha": "senha123" }
+```
+
+**`POST /auth/login`** confere o e-mail e a senha. Corpo:
+
+```json
+{ "email": "felipe@email.com", "senha": "senha123" }
+```
+
+As duas devolvem o mesmo formato (`201` no registro, `200` no login), para que o frontend entre logado logo após o cadastro:
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "usuario": { "id": "6b0db328bad8ebb0f5df5585", "nome": "Felipe Duarte", "email": "felipe@email.com" }
+}
+```
+
+O token é um JWT assinado com o `JWT_SECRET`. Ele leva só o id do usuário (`sub`) e vale pelo tempo de `JWT_EXPIRA` (1 hora por padrão). Envie-o nas demais rotas no cabeçalho `Authorization: Bearer <token>`. A senha é guardada só como *hash* (bcrypt) e nunca aparece nas respostas.
+
+| Situação | Código e mensagem |
+|---|---|
+| `nome`, `email` ou `senha` ausente | `400` `O nome é obrigatório.` / `O e-mail é obrigatório.` / `A senha é obrigatória.` |
+| Senha com menos de 6 caracteres | `400` `A senha deve ter no mínimo 6 caracteres.` |
+| E-mail fora do formato | `400` `E-mail inválido.` |
+| E-mail já cadastrado | `409` `Já existe um usuário com este e-mail.` |
+| Login com e-mail não cadastrado ou senha errada | `401` `E-mail ou senha incorretos.` |
+| Rota protegida sem o cabeçalho `Authorization: Bearer` | `401` `Token de autenticação não informado.` |
+| Token adulterado ou assinado com outro segredo | `401` `Token inválido.` |
+| Token vencido | `401` `Token expirado. Faça login novamente.` |
+
 ### `GET /`
 
 Página HTML de apresentação, com o texto "API Gerenciador de Tarefas" e um link para o `/health`.
@@ -351,7 +452,7 @@ Página HTML de apresentação, com o texto "API Gerenciador de Tarefas" e um li
 
 ### `POST /tarefas`
 
-São obrigatórios o `titulo` e o `criadoPor` (id de um usuário existente; RN02 parcial, até existir autenticação). Os demais campos recebem os [valores padrão](#modelo-da-tarefa). Datas enviadas vazias (`""`) contam como não informadas.
+É obrigatório o `titulo`. O criador (`criadoPor`) é sempre o usuário do token (RN02); se vier no corpo, é ignorado. Os demais campos recebem os [valores padrão](#modelo-da-tarefa). Datas enviadas vazias (`""`) contam como não informadas.
 
 Corpo:
 
@@ -363,7 +464,6 @@ Corpo:
   "dataInicio": "2026-11-20",
   "dataEntrega": "2026-11-30",
   "pontos": 2.5,
-  "criadoPor": "6b0db328bad8ebb0f5df5585",
   "responsaveis": ["6b0db328bad8ebb0f5df5585"]
 }
 ```
@@ -395,7 +495,7 @@ Resposta `201`:
 }
 ```
 
-O `criadoPor` e os `responsaveis` são enviados como ids e voltam com o nome e o e-mail do usuário (`populate`). Campos fora da lista de [campos editáveis](#modelo-da-tarefa), como `id`, `codigo`, `concluidaEm` e `criadoEm`, são ignorados se forem enviados.
+Os `responsaveis` são enviados como ids; eles e o `criadoPor` voltam com o nome e o e-mail do usuário (`populate`). Campos fora da lista de [campos editáveis](#modelo-da-tarefa), como `id`, `codigo`, `concluidaEm` e `criadoEm`, são ignorados se forem enviados.
 
 Erros possíveis (`400`):
 
@@ -403,8 +503,7 @@ Erros possíveis (`400`):
 |---|---|
 | `titulo` ausente ou vazio | `O título é obrigatório.` |
 | `titulo` com menos de 3 ou mais de 120 caracteres | `O título deve ter no mínimo 3 caracteres.` / `...no máximo 120 caracteres.` |
-| `criadoPor` ausente | `O criador da tarefa (criadoPor) é obrigatório.` |
-| `criadoPor` ou `responsaveis` com ids de usuários que não existem | `Usuários não encontrados: <ids>.` |
+| `responsaveis` com ids de usuários que não existem | `Usuários não encontrados: <ids>.` |
 | `responsaveis` com itens que não são texto | `O campo 'responsaveis' deve conter apenas ids de usuários.` |
 | `tipo`, `status` ou `prioridade` fora da lista | `Tipo inválido. Use: tarefa, bug, chamado.` (e equivalentes) |
 | Data inexistente ou fora do formato `AAAA-MM-DD` | `O campo 'dataEntrega' deve ser uma data válida no formato AAAA-MM-DD.` |
@@ -469,13 +568,15 @@ Resposta `204`, sem corpo. O `id` excluído também é removido da lista `vincul
 
 ### Usuários: `/usuarios`
 
-Corpo do `POST` e do `PUT` (os dois campos são obrigatórios; no `PATCH`, basta o que mudar):
+Os usuários são criados pelo cadastro ([`POST /auth/registro`](#autenticação-auth)). Todos os usuários autenticados podem listar e consultar os usuários (para escolher responsáveis), mas cada um só altera ou exclui o próprio cadastro (RN17).
+
+Corpo do `PUT` (os dois campos são obrigatórios; no `PATCH`, basta o que mudar):
 
 ```json
 { "nome": "Felipe Duarte", "email": "felipe@email.com" }
 ```
 
-Resposta `201` (`POST`) ou `200` (`GET`, `PATCH`, `PUT`):
+Resposta `200` (`GET`, `PATCH`, `PUT`):
 
 ```json
 {
@@ -495,9 +596,10 @@ O e-mail é guardado sem espaços e em minúsculas. Erros:
 | E-mail fora do formato | `400` `E-mail inválido.` |
 | E-mail já usado por outro usuário | `409` `Já existe um usuário com este e-mail.` |
 | Usuário inexistente ou `id` inválido | `404` `Usuário não encontrado.` |
+| Alterar ou excluir outro usuário (RN17) | `403` `Você só pode alterar o seu próprio usuário.` |
 | Excluir usuário que criou tarefas ou é responsável por alguma (RN16) | `409` `O usuário tem tarefas (como criador ou responsável) e não pode ser excluído.` |
 
-A senha do usuário chega com a autenticação (próxima entrega).
+A senha nunca aparece nas respostas e, por enquanto, não pode ser alterada: se vier no `PATCH` ou no `PUT`, é ignorada.
 
 ### Exemplos com `curl`
 
@@ -508,58 +610,78 @@ Os exemplos abaixo funcionam em **Linux, macOS, WSL e Git Bash**. Para o Windows
 curl http://localhost:3000/
 curl http://localhost:3000/health
 
-# Criar um usuário (anote o "id" devolvido como USUARIO_ID)
-curl -X POST http://localhost:3000/usuarios \
+# Cadastrar (anote o "token" como TOKEN e o "usuario.id" como USUARIO_ID)
+curl -X POST http://localhost:3000/auth/registro \
   -H "Content-Type: application/json" \
-  -d '{"nome":"Felipe Duarte","email":"felipe@email.com"}'
+  -d '{"nome":"Felipe Duarte","email":"felipe@email.com","senha":"senha123"}'
 
-# Criar uma tarefa (troque USUARIO_ID)
-curl -X POST http://localhost:3000/tarefas \
+# Login (devolve um novo token)
+curl -X POST http://localhost:3000/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"titulo":"Corrigir login","tipo":"bug","prioridade":"alta","pontos":2.5,"criadoPor":"USUARIO_ID"}'
+  -d '{"email":"felipe@email.com","senha":"senha123"}'
+
+# Criar uma tarefa (o criador é o usuário do token)
+curl -X POST http://localhost:3000/tarefas \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"Corrigir login","tipo":"bug","prioridade":"alta","pontos":2.5}'
 
 # Tarefas criadas pelo usuário
-curl http://localhost:3000/tarefas/usuario/USUARIO_ID
+curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/usuario/USUARIO_ID
 
 # Listar
-curl http://localhost:3000/tarefas
+curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas
 
 # Buscar, atualizar e excluir (troque ID pelo "id" devolvido na criação)
-curl http://localhost:3000/tarefas/ID
+curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/ID
 curl -X PATCH http://localhost:3000/tarefas/ID \
+  -H "Authorization: Bearer TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"status":"concluida"}'
-curl -X DELETE -i http://localhost:3000/tarefas/ID
+curl -X DELETE -i -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/ID
 ```
 
-Casos de erro:
+Em um terminal `bash`, guardar o token em uma variável evita colar o valor em cada comando:
 
 ```sh
+TOKEN=$(curl -s -X POST http://localhost:3000/auth/login -H "Content-Type: application/json" -d '{"email":"felipe@email.com","senha":"senha123"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/tarefas
+```
+
+Casos de erro (troque `TOKEN` como acima):
+
+```sh
+# 401: sem token
+curl http://localhost:3000/tarefas
+
+# 401: senha errada no login
+curl -X POST http://localhost:3000/auth/login -H "Content-Type: application/json" -d '{"email":"felipe@email.com","senha":"errada"}'
+
 # 400: título ausente
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"tipo":"bug"}'
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"tipo":"bug"}'
 
 # 400: pontos com mais de duas casas decimais
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","pontos":1.234,"criadoPor":"USUARIO_ID"}'
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","pontos":1.234}'
 
 # 400: data de entrega anterior à data de início
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","dataInicio":"2026-12-10","dataEntrega":"2026-12-01","criadoPor":"USUARIO_ID"}'
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","dataInicio":"2026-12-10","dataEntrega":"2026-12-01"}'
 
 # 400: chamado concluído sem solução
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","tipo":"chamado","status":"concluida","criadoPor":"USUARIO_ID"}'
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","tipo":"chamado","status":"concluida"}'
 
 # 400: JSON mal formatado (vírgula sobrando)
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"x",}'
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"x",}'
 
-# 400: criador inexistente
-curl -X POST http://localhost:3000/tarefas -H "Content-Type: application/json" -d '{"titulo":"xyz","criadoPor":"000000000000000000000000"}'
+# 400: responsável inexistente
+curl -X POST http://localhost:3000/tarefas -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"titulo":"xyz","responsaveis":["000000000000000000000000"]}'
 
 # 409: e-mail repetido / usuário com tarefas
-curl -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nome":"Outro","email":"FELIPE@email.com"}'
-curl -X DELETE http://localhost:3000/usuarios/USUARIO_ID
+curl -X POST http://localhost:3000/auth/registro -H "Content-Type: application/json" -d '{"nome":"Outro","email":"FELIPE@email.com","senha":"senha123"}'
+curl -X DELETE -H "Authorization: Bearer TOKEN" http://localhost:3000/usuarios/USUARIO_ID
 
 # 404: id inexistente e id em formato inválido
-curl http://localhost:3000/tarefas/000000000000000000000000
-curl http://localhost:3000/tarefas/abc
+curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/000000000000000000000000
+curl -H "Authorization: Bearer TOKEN" http://localhost:3000/tarefas/abc
 ```
 
 Para ver o código HTTP junto com a resposta, acrescente `-i` a qualquer comando.
@@ -569,29 +691,32 @@ Para ver o código HTTP junto com a resposta, acrescente `-i` a qualquer comando
 No Windows PowerShell, `curl` é um apelido de outro comando (`Invoke-WebRequest`) e as aspas do JSON são tratadas de outro jeito. Use o `Invoke-RestMethod`, que já converte a resposta:
 
 ```powershell
-# Listar
-Invoke-RestMethod http://localhost:3000/tarefas
+# Cadastrar (ou fazer login em /auth/login) e guardar o token
+$sessao = Invoke-RestMethod -Method Post -Uri http://localhost:3000/auth/registro -ContentType "application/json" -Body '{"nome":"Professor","email":"professor@exemplo.com","senha":"senha123"}'
+$auth = @{ Authorization = "Bearer $($sessao.token)" }
 
-# Criar um usuário e uma tarefa (o UTF8.GetBytes preserva os acentos)
-$usuario = Invoke-RestMethod -Method Post -Uri http://localhost:3000/usuarios -ContentType "application/json" -Body '{"nome":"Professor","email":"professor@exemplo.com"}'
-$corpo = '{"titulo":"Revisão do código","prioridade":"alta","criadoPor":"' + $usuario.id + '"}'
-$tarefa = Invoke-RestMethod -Method Post -Uri http://localhost:3000/tarefas -ContentType "application/json" -Body ([Text.Encoding]::UTF8.GetBytes($corpo))
+# Listar
+Invoke-RestMethod http://localhost:3000/tarefas -Headers $auth
+
+# Criar uma tarefa (o UTF8.GetBytes preserva os acentos)
+$corpo = '{"titulo":"Revisão do código","prioridade":"alta"}'
+$tarefa = Invoke-RestMethod -Method Post -Uri http://localhost:3000/tarefas -Headers $auth -ContentType "application/json" -Body ([Text.Encoding]::UTF8.GetBytes($corpo))
 $tarefa
 
 # Atualizar e excluir usando o id devolvido
-Invoke-RestMethod -Method Patch -Uri "http://localhost:3000/tarefas/$($tarefa.id)" -ContentType "application/json" -Body '{"status":"concluida"}'
-Invoke-RestMethod -Method Delete -Uri "http://localhost:3000/tarefas/$($tarefa.id)"
+Invoke-RestMethod -Method Patch -Uri "http://localhost:3000/tarefas/$($tarefa.id)" -Headers $auth -ContentType "application/json" -Body '{"status":"concluida"}'
+Invoke-RestMethod -Method Delete -Uri "http://localhost:3000/tarefas/$($tarefa.id)" -Headers $auth
 ```
 
 Outra opção é rodar os exemplos de `curl` no **Git Bash** ou no **WSL**.
 
 #### No Insomnia ou ferramentas equivalentes
 
-Todos os exemplos podem ser reproduzidos no [Insomnia](https://insomnia.rest/), no Postman, no Thunder Client (VS Code) ou em ferramentas equivalentes: crie uma requisição com o método e a URL, escolha o corpo **JSON** e cole o conteúdo do `-d`. O Insomnia também importa um comando `curl` colado no campo da URL.
+Todos os exemplos podem ser reproduzidos no [Insomnia](https://insomnia.rest/), no Postman, no Thunder Client (VS Code) ou em ferramentas equivalentes: crie uma requisição com o método e a URL, escolha o corpo **JSON** e cole o conteúdo do `-d`. O Insomnia também importa um comando `curl` colado no campo da URL. Nas rotas protegidas, escolha a aba **Auth → Bearer Token** e cole o token devolvido pelo cadastro ou pelo login.
 
 ## Modelo da tarefa
 
-A referência completa das entidades e das regras de negócio (RN01 a RN16) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
+A referência completa das entidades e das regras de negócio (RN01 a RN17) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
 
 | Campo | Tipo | Padrão | Observações |
 |---|---|---|---|
@@ -603,7 +728,7 @@ A referência completa das entidades e das regras de negócio (RN01 a RN16) est�
 | `projeto` | texto | `null` | Será obrigatório quando os projetos existirem (RN01) |
 | `status` | texto | `a-fazer` | `a-fazer`, `em-andamento`, `em-revisao` ou `concluida` |
 | `prioridade` | texto | `media` | `baixa`, `media`, `alta` ou `critica` |
-| `criadoPor` | id de usuário | (obrigatório) | Usuário existente; não muda depois da criação (RN02 parcial: por enquanto vem no corpo). Na resposta, `{ id, nome, email }` |
+| `criadoPor` | id de usuário | usuário do token | Preenchido pelo sistema com o usuário autenticado; não muda depois da criação (RN02). Na resposta, `{ id, nome, email }` |
 | `responsaveis` | lista de ids de usuários | `[]` | Só usuários existentes, sem repetição. Na resposta, cada um vem como `{ id, nome, email }` |
 | `dataInicio` | data `AAAA-MM-DD` | `null` | |
 | `dataEntrega` | data `AAAA-MM-DD` | criação + 30 dias, no horário de Brasília | Não pode ser anterior à `dataInicio` (RN03, RN05) |
@@ -613,7 +738,7 @@ A referência completa das entidades e das regras de negócio (RN01 a RN16) est�
 | `concluidaEm` | data e hora | `null` | Preenchido pelo sistema ao concluir e apagado ao reabrir (RN15) |
 | `criadoEm`, `atualizadoEm` | data e hora | gerados | Mantidos pelo Mongoose |
 
-Os campos que o cliente pode enviar são: `tipo`, `titulo`, `descricao`, `projeto`, `status`, `prioridade`, `criadoPor` (só na criação), `responsaveis`, `dataInicio`, `dataEntrega`, `pontos`, `vinculadas` e `solucao`. Os demais são controlados pelo sistema.
+Os campos que o cliente pode enviar são: `tipo`, `titulo`, `descricao`, `projeto`, `status`, `prioridade`, `responsaveis`, `dataInicio`, `dataEntrega`, `pontos`, `vinculadas` e `solucao`. Os demais são controlados pelo sistema.
 
 ## Arquitetura
 
@@ -622,7 +747,8 @@ O código segue uma arquitetura em camadas: cada camada conhece só a seguinte. 
 ```mermaid
 flowchart LR
     C([Cliente]) --> M["Middlewares<br/>logger · express.json"]
-    M --> R["Rotas<br/>tarefasRoutes"]
+    M --> A["autenticar<br/>(token JWT)"]
+    A --> R["Rotas<br/>tarefasRoutes"]
     R --> V["validarTarefa<br/>(POST e PUT)"]
     V --> CT["Controller<br/>tarefasController"]
     CT --> S["Service<br/>tarefasService<br/>(regras de negócio)"]
@@ -633,21 +759,21 @@ flowchart LR
     E -. "JSON { erro }" .-> C
 ```
 
-Em texto: `Cliente → logger → express.json → router /tarefas → validarTarefa → controller → service → repository → model (Mongoose) → MongoDB`. A resposta volta pelo mesmo caminho. Qualquer erro lançado no meio cai no middleware `tratarErros`, que o converte em JSON com o código HTTP adequado; uma rota que não existe cai no `rotaNaoEncontrada` (404).
+Em texto: `Cliente → logger → express.json → autenticar → router /tarefas → validarTarefa → controller → service → repository → model (Mongoose) → MongoDB`. A resposta volta pelo mesmo caminho. Qualquer erro lançado no meio cai no middleware `tratarErros`, que o converte em JSON com o código HTTP adequado; uma rota que não existe cai no `rotaNaoEncontrada` (404). O `autenticar` confere o token e guarda o id do usuário em `req.usuarioId`, que o controller repassa ao service; sem token válido, a requisição para ali com `401`.
 
 | Pasta / arquivo | Papel |
 |---|---|
-| `src/server.js` | Ponto de entrada: conecta ao banco (com *top-level await*) e só então liga o servidor |
-| `src/app.js` | Monta o Express: middlewares, página inicial, `/health`, rotas de `/tarefas` e `/usuarios`, 404 e tratamento de erros, nessa ordem |
+| `src/server.js` | Ponto de entrada: confere o `JWT_SECRET`, conecta ao banco (com *top-level await*) e só então liga o servidor |
+| `src/app.js` | Monta o Express: middlewares, página inicial, `/health`, `/auth`, rotas protegidas de `/tarefas` e `/usuarios`, 404 e tratamento de erros, nessa ordem |
 | `src/config/` | `env.js` lê as variáveis de ambiente; `database.js` faz a conexão com novas tentativas e informa o estado do banco |
-| `src/constants/` | Valores de domínio compartilhados: tipos, status, prioridades, limites do título e formatos de data e de e-mail |
-| `src/middlewares/` | `logger` (registra cada requisição), `validarTarefa` e `validarUsuario` (formato da entrada no POST e no PUT), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON, inclusive os do Mongoose e o `409` de valor duplicado) |
-| `src/routes/` | `express.Router` com as rotas de `/tarefas` e de `/usuarios` |
-| `src/controllers/` | Traduz entre HTTP e o service: lê `params` e `body` e escolhe o código da resposta |
-| `src/services/` | Regras de negócio (RN01 a RN16): valores padrão, validações, pontos em centésimos, conclusão, criador e responsáveis existentes, e-mail único |
+| `src/constants/` | Valores de domínio compartilhados: tipos, status, prioridades, limites do título e da senha e formatos de data e de e-mail |
+| `src/middlewares/` | `logger` (registra cada requisição), `autenticar` (exige o token JWT), `validarTarefa`, `validarUsuario` e `validarLogin` (formato da entrada), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON, inclusive os do Mongoose e o `409` de valor duplicado) |
+| `src/routes/` | `express.Router` com as rotas de `/auth`, `/tarefas` e `/usuarios` |
+| `src/controllers/` | Traduz entre HTTP e o service: lê `params`, `body` e o usuário autenticado e escolhe o código da resposta |
+| `src/services/` | Regras de negócio (RN01 a RN17): valores padrão, validações, pontos em centésimos, conclusão, criador e responsáveis existentes, e-mail único, cada usuário só altera o próprio cadastro. `authService` cuida do cadastro e do login (*hash* com bcrypt) |
 | `src/repositories/` | Acesso aos dados, inclusive o `populate` dos usuários. `tarefasMongoRepository.js` e `usuariosMongoRepository.js` são os usados. `tarefasMemoryRepository.js` é a implementação em memória da entrega 2, mantida de propósito para testes futuros; os dois têm a mesma interface |
-| `src/models/` | Schemas do Mongoose, com validações e mensagens em português: `Tarefa` (com a referência `criadoPor` e índice), `Usuario` (e-mail único) e `Contador` (gera o código sequencial `TF-n`) |
-| `src/utils/` | `AppError`: erro com código HTTP, lançado pelo service |
+| `src/models/` | Schemas do Mongoose, com validações e mensagens em português: `Tarefa` (com a referência `criadoPor` e índice), `Usuario` (e-mail único e senha guardada como *hash*, fora das consultas por padrão) e `Contador` (gera o código sequencial `TF-n`) |
+| `src/utils/` | `AppError` (erro com código HTTP, lançado pelo service) e `token.js` (gera e confere os tokens JWT) |
 | `src/pages/` | HTML da página inicial |
 | `docs/dominio.md` | Documentação do domínio: entidades, relacionamentos e regras de negócio |
 
@@ -698,6 +824,14 @@ Mensagens como `Cannot connect to the Docker daemon`, `error during connect` ou 
 ### `env file ... .env not found`
 
 O `.env` não foi criado. Volte ao [passo 2](#passo-a-passo).
+
+### `[BOOT] A variável JWT_SECRET não está definida.`
+
+A API encerra logo ao subir, de propósito, quando não há `JWT_SECRET`. Confira se o `.env` tem a linha `JWT_SECRET=...` (um `.env` criado antes da entrega 5 não tem: copie as linhas novas do [`.env.example`](.env.example)). No Docker, recrie o container depois de alterar o `.env`: `docker compose up -d`.
+
+### `401` nas rotas de tarefas e usuários
+
+As rotas de `/tarefas` e `/usuarios` exigem o cabeçalho `Authorization: Bearer <token>`. Confira se o token foi colado inteiro, sem aspas, e se não expirou (vale 1 hora); para obter outro, faça login em `/auth/login`. Um token também deixa de valer se o `JWT_SECRET` mudar.
 
 ### Porta 3000 ou 27017 ocupada
 
@@ -752,7 +886,8 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 | 1 | Ambiente com Docker, página inicial e `/health` | ✅ Entregue |
 | 2 | `express.Router` e middlewares de validação | ✅ Entregue |
 | 3 | CRUD de tarefas com MongoDB | ✅ Entregue |
-| 4 | Validações nos models, usuários e relação com as tarefas | ✅ Concluída nesta versão |
+| 4 | Validações nos models, usuários e relação com as tarefas | ✅ Entregue |
+| 5 | Autenticação e segurança com JWT | ✅ Concluída nesta versão |
 
 ### Entrega 1: ambiente com Docker, página inicial e `/health`
 
@@ -791,17 +926,25 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 - `409` para e-mail repetido e para a exclusão de um usuário que tem tarefas (RN16).
 - Tarefas antigas migradas com `mongosh` para ter um criador; datas vazias (`""`) vindas de formulários contam como não informadas.
 
+### Entrega 5: autenticação e segurança com JWT
+
+- Campo `senha` no model `Usuario`, guardado só como *hash* (bcryptjs, custo 10) e com `select: false`, para nunca sair nas consultas nem nas respostas.
+- Rotas públicas `POST /auth/registro` e `POST /auth/login`, que devolvem `{ token, usuario }`; o login responde com a mesma mensagem para e-mail inexistente e senha errada. O `POST /usuarios` foi substituído pelo cadastro.
+- Middleware `autenticar`: exige `Authorization: Bearer <token>` em `/tarefas` e `/usuarios` e responde `401` para token ausente, inválido ou expirado.
+- `criadoPor` preenchido a partir do token (RN02 completa) e nova regra RN17: cada usuário só altera ou exclui o próprio cadastro (`403`).
+- `JWT_SECRET` e `JWT_EXPIRA` no `.env`; o `.env.example` traz só um marcador, e a API não sobe sem o segredo.
+
 ## Próximos passos
 
 ### Durante o curso
 
 Seguindo as entregas que forem liberadas:
 
-- **Autenticação com JWT:** cadastro e login, senhas armazenadas como *hash*, rotas protegidas e o `criadoPor` preenchido a partir do token (completa a RN02).
 - **Equipes e projetos:** novas entidades descritas no [`docs/dominio.md`](docs/dominio.md), com o `projeto` obrigatório na tarefa e as equipes calculadas a partir dos responsáveis (RN07 a RN09).
 - **Relatórios:** produção por equipe e por usuário (tarefas concluídas e soma dos pontos), com filtro por período.
 - **Integração com o frontend:** o [frontend em Vue](https://github.com/philoDu/ProjetoFinal_Modulo4) passa a consumir esta API com o Axios, no lugar do `localStorage`, e a API libera o acesso do frontend por CORS.
-- **Publicação:** a API e o frontend no [Render](https://render.com/), com o banco no [MongoDB Atlas](https://www.mongodb.com/atlas). A API usará `MONGODB_URI` com o endereço do Atlas e `NODE_ENV=production`.
+- **Publicação:** a API e o frontend no [Render](https://render.com/), com o banco no [MongoDB Atlas](https://www.mongodb.com/atlas). A API usará `MONGODB_URI` com o endereço do Atlas, `NODE_ENV=production` e um `JWT_SECRET` próprio, cadastrados no painel do Render.
+- **Segurança da conta:** troca de senha e limite de tentativas de login.
 
 ### Qualidade, ao longo do caminho
 

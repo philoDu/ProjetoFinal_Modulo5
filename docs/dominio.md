@@ -33,7 +33,7 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 | `id` | identificador | Gerado pelo sistema |
 | `nome` | texto | Obrigatório |
 | `email` | texto | Obrigatório e único; guardado em minúsculas; precisa ter formato de e-mail |
-| `senha` | texto | Obrigatória; armazenada apenas como *hash* **(futuro: entrega de autenticação)**|
+| `senha` | texto | Obrigatória, com no mínimo 6 caracteres; armazenada apenas como *hash* (bcrypt) e nunca devolvida nas respostas; definida no cadastro (`/auth/registro`) e, por enquanto, não editável |
 | `equipes` | lista de ids de equipes | Um usuário pode participar de várias equipes |
 | `criadoEm`, `atualizadoEm` | data e hora | Gerados pelo sistema |
 
@@ -66,7 +66,7 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 | `projeto` | id de projeto | Obrigatório **(futuro: por enquanto é um texto opcional, até a entidade Projeto existir)** |
 | `status` | texto | `a-fazer`, `em-andamento`, `em-revisao` ou `concluida`; padrão: `a-fazer` |
 | `prioridade` | texto | `baixa`, `media`, `alta` ou `critica`; padrão: `media` |
-| `criadoPor` | id de usuário | Obrigatório; usuário existente; não muda depois da criação. Por enquanto vem no corpo da requisição; com a autenticação, será o usuário autenticado (RN02) |
+| `criadoPor` | id de usuário | Obrigatório; usuário existente; não muda depois da criação. Preenchido com o usuário autenticado (RN02); se vier no corpo, é ignorado |
 | `responsaveis` | lista de ids de usuários | Opcional; só usuários existentes, sem repetição |
 | `equipes` | lista de ids de equipes | Calculado a partir dos responsáveis; não é informado diretamente **(futuro: depende de usuários e equipes)** |
 | `dataInicio` | data (`AAAA-MM-DD`) | Opcional |
@@ -94,8 +94,7 @@ erDiagram
 ### Criação
 
 - **RN01** — Para criar uma tarefa, bastam o título e o projeto. Todos os demais campos têm valor padrão ou são opcionais. **(futuro: o projeto passa a ser exigido quando a entidade Projeto existir; por enquanto, basta o título)**
-- **RN02** — O campo `criadoPor` é preenchido automaticamente com o usuário autenticado e não pode ser alterado. **(parcial: por enquanto o id vem no corpo da requisição e já não pode ser alterado; o preenchimento automático depende da autenticação)**
-- **RN03** — Se a data de entrega não for informada, ela recebe a data de criação acrescida de 30 dias.
+- **RN02** — O campo `criadoPor` é preenchido automaticamente com o usuário autenticado e não pode ser alterado.- **RN03** — Se a data de entrega não for informada, ela recebe a data de criação acrescida de 30 dias.
 - **RN04** — O código da tarefa é sequencial e nunca é reutilizado, mesmo após exclusões.
 
 ### Datas
@@ -117,6 +116,7 @@ erDiagram
 ### Usuários
 
 - **RN16** — Um usuário que criou tarefas ou é responsável por alguma não pode ser excluído, para que nenhuma tarefa fique apontando para um usuário inexistente.
+- **RN17** — Cada usuário só pode alterar ou excluir o próprio cadastro. Todos podem consultar a lista de usuários (para escolher responsáveis).
 
 ### Pontos
 

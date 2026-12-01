@@ -7,6 +7,8 @@ import tarefasRoutes from "./routes/tarefasRoutes.js";
 import { paginaInicial } from "./pages/paginaInicial.js";
 import { env } from "./config/env.js";
 import usuariosRoutes from "./routes/usuariosRoutes.js";
+import authRoutes from "./routes/authRoutes.js";
+import autenticar from "./middlewares/autenticar.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -31,8 +33,10 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.use("/tarefas", tarefasRoutes);
-app.use("/usuarios", usuariosRoutes);
+// Públicas: /, /health e /auth. O resto exige token.
+app.use("/auth", authRoutes);
+app.use("/tarefas", autenticar, tarefasRoutes);
+app.use("/usuarios", autenticar, usuariosRoutes);
 app.use(rotaNaoEncontrada);
 app.use(tratarErros);
 

@@ -13,7 +13,8 @@ export async function buscar(req, res) {
 }
 
 export async function criar(req, res) {
-  const tarefa = await tarefasService.criar(req.body);
+  // RN02: o criador é o usuário do token (req.usuarioId, do autenticar)
+  const tarefa = await tarefasService.criar(req.body, req.usuarioId);
   res.status(201).json(tarefa);
 }
 

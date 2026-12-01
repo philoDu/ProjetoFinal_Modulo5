@@ -1,10 +1,11 @@
 import mongoose from "mongoose";
 import { Usuario } from "../models/Usuario.js";
 
-// Converte o documento do MongoDB para o formato usado pela aplicação
+// Converte o documento do MongoDB para o formato usado pela aplicação.
+// A senha (hash) é sempre retirada: o create devolve o documento inteiro
 function paraObjeto(documento) {
   if (!documento) return null;
-  const { _id, __v, ...campos } = documento;
+  const { _id, __v, senha, ...campos } = documento;
   return { id: _id.toString(), ...campos };
 }
 
@@ -21,6 +22,13 @@ export const usuariosRepository = {
 
   async buscarPorEmail(email) {
     return paraObjeto(await Usuario.findOne({ email }).lean());
+  },
+
+  // Só para o login: devolve o usuário junto com o hash da senha
+  async buscarComSenha(email) {
+    const documento = await Usuario.findOne({ email }).select("+senha").lean();
+    if (!documento) return null;
+    return { ...paraObjeto(documento), senha: documento.senha };
   },
 
   async criar(dados) {
