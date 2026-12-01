@@ -3,6 +3,7 @@ import { usuariosRepository } from "../repositories/usuariosMongoRepository.js";
 import * as usuariosService from "./usuariosService.js";
 import { AppError } from "../utils/AppError.js";
 import { gerarToken } from "../utils/token.js";
+import { enviarBoasVindas } from "./emailService.js";
 import { SENHA_MIN, SENHA_MAX_BYTES } from "../constants/usuario.js";
 
 // Custo do bcrypt: cada +1 dobra o tempo do hash (10 ≈ 100 ms)
@@ -33,6 +34,8 @@ export async function registrar(dados) {
   validarSenha(dados?.senha);
   const hash = await bcrypt.hash(dados.senha, RODADAS_BCRYPT);
   const usuario = await usuariosService.criar(dados, hash);
+  // Não espera: o e-mail nunca atrasa nem quebra o cadastro
+  enviarBoasVindas(usuario);
   return sessao(usuario);
 }
 

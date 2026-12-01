@@ -11,6 +11,7 @@ import {
   TITULO_MAX,
 } from "../constants/tarefa.js";
 import { ANEXOS_POR_TAREFA } from "../constants/anexo.js";
+import { avisarResponsavel } from "./emailService.js";
 
 // Campos que o cliente pode enviar; o resto (id, codigo, datas do sistema) é ignorado
 const CAMPOS_EDITAVEIS = [
@@ -206,6 +207,18 @@ function validar(tarefa) {
   }
 }
 
+// Avisa por e-mail quem passou a ser responsável pela tarefa, menos quem fez
+// a alteração (não precisa ser avisado do que acabou de fazer).
+// tarefa: como o repository devolve (responsáveis com nome e e-mail)
+function avisarNovosResponsaveis(tarefa, idsAnteriores, usuarioId) {
+  for (const responsavel of tarefa.responsaveis) {
+    const novo = !idsAnteriores.includes(responsavel.id);
+    if (novo && responsavel.id !== usuarioId) {
+      avisarResponsavel(responsavel, tarefa);
+    }
+  }
+}
+
 // RN18: concluída sem responsável? Quem concluiu vira o responsável
 function atribuirQuemConclui(tarefa, usuarioId) {
   if (tarefa.status === "concluida" && tarefa.responsaveis.length === 0) {
@@ -281,6 +294,7 @@ export async function criar(dados, usuarioId) {
   await validarUsuarios(tarefa);
   aplicarConclusao(tarefa, null);
   const criada = await tarefasRepository.criar(paraArmazenamento(tarefa));
+  avisarNovosResponsaveis(criada, [], usuarioId);
   return paraSaida(criada);
 }
 
@@ -299,6 +313,7 @@ async function salvar(id, anterior, nova, usuarioId) {
   const salva = await tarefasRepository.atualizar(id, paraArmazenamento(nova));
   // A tarefa pode ter sido excluída entre a busca e a gravação
   if (!salva) throw new AppError("Tarefa não encontrada.", 404);
+  avisarNovosResponsaveis(salva, anterior.responsaveis, usuarioId);
   return paraSaida(salva);
 }
 

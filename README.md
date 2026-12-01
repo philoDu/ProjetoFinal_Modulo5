@@ -17,6 +17,7 @@ Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Documentação interativa (Swagger)](#documentação-interativa-swagger)
 - [Testes automatizados](#testes-automatizados)
+- [E-mails](#e-mails)
 - [Referência da API](#referência-da-api)
 - [Modelo da tarefa](#modelo-da-tarefa)
 - [Arquitetura](#arquitetura)
@@ -40,6 +41,7 @@ Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 
 - **[Multer](https://github.com/expressjs/multer)**: recebimento dos arquivos anexados (`multipart/form-data`), guardados no **GridFS** do MongoDB
 - **[cors](https://github.com/expressjs/cors)**: libera o acesso do frontend pelo navegador
 - **[swagger-jsdoc](https://github.com/Surnet/swagger-jsdoc) e [swagger-ui-express](https://github.com/scottie1984/swagger-ui-express)**: documentação OpenAPI gerada dos comentários das rotas, em `/docs`
+- **[Nodemailer](https://nodemailer.com/)**: envio de e-mails por SMTP (no desenvolvimento, para a caixa de testes do [Mailtrap](https://mailtrap.io/))
 - **[Jest](https://jestjs.io/) e [Supertest](https://github.com/ladjs/supertest)**: testes de integração das rotas
 - **[Docker](https://www.docker.com/) e Docker Compose**: ambiente em containers
 
@@ -334,6 +336,10 @@ Definidas no arquivo `.env`, criado a partir do [`.env.example`](.env.example). 
 | `JWT_SECRET` | Segredo que assina e confere os tokens. **Obrigatório e sem valor padrão:** sem ele, a API não sobe. Quem o conhece consegue gerar tokens válidos, por isso nunca vai para o Git | um marcador, a trocar |
 | `JWT_EXPIRA` | Validade do token, no formato do `jsonwebtoken` (`1h`, `30m`, `7d`) | `1h` |
 | `CORS_ORIGENS` | Endereços do [frontend](https://github.com/philoDu/ProjetoFinal_Modulo4) autorizados a chamar a API pelo navegador, separados por vírgula (só a origem, sem caminho) | `http://localhost:5173` |
+| `APP_URL` | Endereço do frontend, usado nos links dos e-mails | `http://localhost:5173` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`, `SMTP_SENHA` | Servidor de e-mail (as credenciais SMTP do Mailtrap). Com `SMTP_HOST` vazio, o envio fica **desligado**: os e-mails são montados e só aparecem no log | vazio, `2525`, vazio, vazio |
+| `EMAIL_REMETENTE` | Remetente dos e-mails | `TaskFlow <nao-responda@taskflow.app>` |
+| `EMAIL_INTERVALO_MS` | Intervalo mínimo entre dois envios, em milissegundos: os e-mails saem um de cada vez, numa fila. O Mailtrap gratuito aceita cerca de um a cada 10 s (sem o valor, o padrão é `1500`) | `10000` |
 
 Para gerar um `JWT_SECRET` aleatório:
 
@@ -359,7 +365,7 @@ O conteúdo é gerado pelo `swagger-jsdoc` a partir dos comentários `@openapi` 
 
 ## Testes automatizados
 
-Testes de integração com **Jest** e **Supertest**, em [`src/tests/`](src/tests/): cada teste faz requisições HTTP de verdade ao app do Express (sem ligar o servidor numa porta) e confere as respostas e as regras de negócio (RN). São 29 testes, em 4 arquivos: autenticação e rotas protegidas, tarefas, anexos e usuários.
+Testes de integração com **Jest** e **Supertest**, em [`src/tests/`](src/tests/): cada teste faz requisições HTTP de verdade ao app do Express (sem ligar o servidor numa porta) e confere as respostas e as regras de negócio (RN). São 35 testes, em 5 arquivos: autenticação e rotas protegidas, tarefas, anexos, usuários e e-mails (com o tratamento de erros).
 
 ```sh
 docker compose up -d mongo   # os testes precisam do MongoDB no ar
@@ -367,11 +373,26 @@ npm install                  # instala também o Jest e o Supertest (dependênci
 npm test
 ```
 
-Resultado esperado: `Tests: 29 passed, 29 total`.
+Resultado esperado: `Tests: 35 passed, 35 total`. Os testes nunca mandam e-mail de verdade: o SMTP fica desligado neles, e as mensagens montadas são conferidas.
 
 - Os testes usam um banco **separado**, o `taskflow_test`, e o esvaziam a cada arquivo; os dados de desenvolvimento (`taskflow`) nunca são tocados. Para usar outro endereço, defina `MONGODB_URI_TESTE`.
 - O Jest roda os arquivos um de cada vez (`--runInBand`), porque todos usam o mesmo banco.
 - A opção `--experimental-vm-modules` do Node é o que permite ao Jest rodar ES Modules (`import`/`export`); o aviso `ExperimentalWarning` na saída é esperado.
+
+## E-mails
+
+A API manda dois e-mails, com o **Nodemailer**:
+
+| Quando | Para quem | Assunto |
+|---|---|---|
+| Cadastro (`POST /auth/registro`) | O novo usuário | `Boas-vindas ao TaskFlow!` |
+| Alguém passa a ser responsável por uma tarefa (criação, `PATCH` ou `PUT`) | Cada responsável **novo**, menos quem fez a alteração | `Você é responsável pela tarefa TF-n`, com o link para ela |
+
+- **O e-mail nunca atrasa nem quebra a requisição:** o envio entra numa fila, sem esperar a resposta do servidor de e-mail, e uma falha vira só uma linha `[EMAIL] Falha ao enviar...` no log.
+- **Fila com intervalo:** os e-mails saem um de cada vez, com `EMAIL_INTERVALO_MS` entre eles. O plano gratuito do Mailtrap recusa envios seguidos (`550 Too many emails per second`); nos testes, aceitou com segurança um e-mail a cada 10 s. Uma tarefa com três responsáveis novos leva, então, cerca de 30 s para entregar todos os avisos, sem atrasar a resposta da API.
+- **Mailtrap:** no desenvolvimento, os e-mails vão para uma caixa de testes do [Mailtrap](https://mailtrap.io/), sem chegar a pessoas reais. Para configurar: crie uma conta gratuita, abra **Email Testing → Inboxes → My Inbox → SMTP Settings** e copie *Host*, *Port*, *Username* e *Password* para `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO` e `SMTP_SENHA` no `.env`. Depois, `docker compose up -d` (o Compose relê o `.env`).
+- **Sem SMTP configurado,** o app funciona normalmente: o log mostra `[EMAIL] SMTP não configurado, não enviado: "..."`.
+- As mensagens têm versão em HTML (com o visual do TaskFlow) e em texto puro; nomes e títulos são escapados, para não virarem código no e-mail.
 
 ## Referência da API
 
@@ -416,6 +437,7 @@ Exceto `/`, `/health`, `/docs` e `/auth`, todas as rotas exigem o cabeçalho `Au
 | `403 Forbidden` | Usuário autenticado tentando alterar ou excluir outro usuário (RN17) |
 | `404 Not Found` | Tarefa ou usuário inexistente, `id` em formato inválido ou rota inexistente |
 | `409 Conflict` | E-mail já cadastrado, ou exclusão de um usuário que tem tarefas (RN16) |
+| `413 Payload Too Large` | Corpo JSON acima de 100 KB |
 | `500 Internal Server Error` | Erro inesperado (detalhes no log da API) ou banco indisponível |
 | `503 Service Unavailable` | Só no `/health`: a API está no ar, mas sem conexão com o MongoDB |
 
@@ -434,6 +456,8 @@ Quando a validação do schema (Mongoose) recusa algum campo, a resposta traz ta
 ```
 
 O mesmo formato aparece no `409` de valor duplicado detectado pelo banco (índice único).
+
+**Tratamento centralizado:** os services sinalizam erros de negócio com `AppError` (mensagem e código HTTP) e não conhecem o HTTP; os controllers não têm `try/catch`, porque o Express 5 encaminha os erros das funções `async`. Tudo chega a um único middleware, o [`tratarErros`](src/middlewares/tratarErros.js), que traduz cada tipo de erro (de negócio, do Mongoose, do Multer, do JSON, de corpo grande demais) para a resposta `{ erro }` com o código certo. Um erro inesperado vira um `500` genérico, sem detalhes internos (eles ficam só no log). Fora das requisições, o `server.js` registra as promessas rejeitadas sem tratamento e, numa exceção não capturada, encerra a API para que o Docker ou o Render a reiniciem.
 
 ### Autenticação: `/auth`
 
@@ -953,6 +977,15 @@ Por isso o `docker-compose.yml` substitui o `MONGODB_URI` do `.env` pelo endere�
 
 Alguns terminais do Windows não enviam o corpo em UTF-8. Use o exemplo com `Invoke-RestMethod` e `UTF8.GetBytes` da seção [No Windows PowerShell](#no-windows-powershell) ou envie o corpo a partir de um arquivo salvo em UTF-8: `curl ... --data-binary @tarefa.json`.
 
+### E-mails não chegam ao Mailtrap
+
+Confira no log da API (`docker compose logs api`):
+
+- `[EMAIL] SMTP não configurado` → o `SMTP_HOST` do `.env` está vazio. Preencha as credenciais e rode `docker compose up -d`.
+- `[EMAIL] Falha ao enviar ... Invalid login` → usuário ou senha do Mailtrap errados.
+- `[EMAIL] Falha ao enviar ... ETIMEDOUT` → a porta está bloqueada pela rede; tente `SMTP_PORT=587`.
+- `[EMAIL] Falha ao enviar ... 550 5.7.0 Too many emails per second` → envios seguidos demais para o plano do Mailtrap; aumente o `EMAIL_INTERVALO_MS` (`10000` funciona no plano gratuito).
+
 ### Alterações no código não aparecem
 
 Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs -f api`. Se o recarregamento não acontecer (algumas montagens de pasta do Windows não avisam o container sobre arquivos alterados), rode `docker compose restart api`. Se mudou o `package.json`, reconstrua: `docker compose up --build -d`.
@@ -967,7 +1000,8 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 | 4 | Validações nos models, usuários e relação com as tarefas | ✅ Entregue |
 | 5 | Autenticação e segurança com JWT | ✅ Entregue |
 | 6 | Upload de arquivos com Multer | ✅ Entregue |
-| 7 | Documentação e testes | ✅ Concluída nesta versão |
+| 7 | Documentação e testes | ✅ Entregue |
+| 8 | Envio de e-mails e tratamento de erros | ✅ Concluída nesta versão |
 
 ### Entrega 1: ambiente com Docker, página inicial e `/health`
 
@@ -1033,6 +1067,14 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 - Swagger UI em `/docs` (e o JSON OpenAPI em `/docs.json`), com o botão **Authorize** para o token JWT e URL relativa, que serve no local e no Render.
 - Comentários JSDoc `@openapi` em todas as 20 rotas, com modelos de dados reutilizáveis (`Tarefa`, `Usuario`, `Anexo`, `Erro`...).
 - 29 testes de integração com Jest e Supertest, num banco separado (`taskflow_test`), cobrindo autenticação, as regras de negócio das tarefas, os anexos e as regras dos usuários. Conferido também que um teste falha quando uma regra é quebrada de propósito (RN17).
+
+### Entrega 8: envio de e-mails e tratamento de erros
+
+- Nodemailer com SMTP configurável (Mailtrap no desenvolvimento): e-mail de **boas-vindas** no cadastro e **aviso de responsável** para quem é atribuído a uma tarefa, com versões em HTML e em texto e conteúdo escapado.
+- O envio nunca quebra nem atrasa a requisição (testado com o servidor de e-mail fora do ar: o cadastro respondeu `201` e a falha foi registrada no log); sem SMTP, os e-mails só aparecem no log.
+- Fila de envio com intervalo configurável (`EMAIL_INTERVALO_MS`), depois de o teste com o Mailtrap mostrar o limite de frequência do plano gratuito (cerca de um e-mail a cada 10 s).
+- Tratamento de erros centralizado revisado: `413` para corpo grande demais, `500` genérico sem detalhes internos, proteção para respostas já iniciadas e registro dos erros fora das requisições (`unhandledRejection` e `uncaughtException`) no `server.js`.
+- 6 testes novos (35 no total) para os e-mails e o tratamento de erros.
 
 ## Próximos passos
 

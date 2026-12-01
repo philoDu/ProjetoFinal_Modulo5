@@ -1,6 +1,9 @@
 import { AppError } from "../utils/AppError.js";
 
-export default function tratarErros(erro, _req, res, _next) {
+// Tratamento centralizado: todo erro lançado em qualquer camada (AppError do
+// service, erros do Mongoose, do Multer, do JSON...) chega aqui e vira uma
+// resposta JSON { erro } com o código HTTP certo
+export default function tratarErros(erro, _req, res, next) {
   if (erro instanceof AppError) {
     return res.status(erro.status).json({ erro: erro.message });
   }
@@ -52,12 +55,24 @@ export default function tratarErros(erro, _req, res, _next) {
       .json({ erro: mensagens[erro.code] ?? "Envio de arquivo inválido." });
   }
 
+  // express.json() recusa corpos acima de 100 KB
+  if (erro.type === "entity.too.large") {
+    return res
+      .status(413)
+      .json({ erro: "O corpo da requisição é grande demais." });
+  }
+
   if (erro.type === "entity.parse.failed") {
     return res
       .status(400)
       .json({ erro: "O corpo da requisição não é um JSON válido." });
   }
 
+  // Erro inesperado: os detalhes vão só para o log; o cliente recebe uma
+  // mensagem genérica (não expõe a pilha nem informações internas)
   console.error("[ERRO]", erro);
+  // Se a resposta já começou (ex.: no meio de um download), não há como
+  // mandar o JSON: o Express encerra a conexão
+  if (res.headersSent) return next(erro);
   res.status(500).json({ erro: "Erro interno do servidor." });
 }

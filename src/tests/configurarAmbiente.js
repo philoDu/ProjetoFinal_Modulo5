@@ -7,3 +7,6 @@ process.env.MONGODB_URI =
   process.env.MONGODB_URI_TESTE || "mongodb://localhost:27017/taskflow_test";
 process.env.JWT_SECRET = "segredo-usado-so-nos-testes";
 process.env.JWT_EXPIRA = "1h";
+// SMTP vazio: os testes nunca mandam e-mail de verdade (nem para o Mailtrap)
+process.env.SMTP_HOST = "";
+process.env.APP_URL = "http://localhost:5173";

@@ -15,4 +15,18 @@ export const env = {
     .split(",")
     .map((origem) => origem.trim())
     .filter(Boolean),
+  // Endereço do front, usado nos links dos e-mails
+  appUrl: (process.env.APP_URL || "http://localhost:5173").replace(/\/$/, ""),
+  // SMTP para os e-mails (Mailtrap). Sem SMTP_HOST, o envio fica desligado:
+  // as mensagens são montadas e aparecem só no log
+  email: {
+    host: process.env.SMTP_HOST || "",
+    port: parseInt(process.env.SMTP_PORT, 10) || 2525,
+    usuario: process.env.SMTP_USUARIO || "",
+    senha: process.env.SMTP_SENHA || "",
+    remetente:
+      process.env.EMAIL_REMETENTE || "TaskFlow <nao-responda@taskflow.app>",
+    // Intervalo mínimo entre dois envios (limite de frequência do servidor)
+    intervaloMs: parseInt(process.env.EMAIL_INTERVALO_MS, 10) || 1500,
+  },
 };
