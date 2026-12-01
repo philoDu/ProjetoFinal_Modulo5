@@ -9,6 +9,14 @@ function copiar(tarefa) {
   return structuredClone(tarefa);
 }
 
+// Como no repository do MongoDB: o arquivoId não sai na resposta
+function semArquivoId(tarefa) {
+  return {
+    ...tarefa,
+    anexos: (tarefa.anexos ?? []).map(({ arquivoId, ...anexo }) => anexo),
+  };
+}
+
 export const tarefasRepository = {
   async listar() {
     return tarefas.map(copiar);
@@ -65,6 +73,36 @@ export const tarefasRepository = {
       (t) =>
         t.criadoPor === usuarioId || (t.responsaveis ?? []).includes(usuarioId),
     );
+  },
+
+  async adicionarAnexos(id, anexos) {
+    const tarefa = tarefas.find((t) => t.id === id);
+    if (!tarefa) return null;
+    const novos = anexos.map((anexo) => ({
+      ...anexo,
+      id: randomUUID(),
+      enviadoEm: new Date().toISOString(),
+    }));
+    tarefa.anexos = [...(tarefa.anexos ?? []), ...novos];
+    return copiar(semArquivoId(tarefa));
+  },
+
+  async buscarAnexo(tarefaId, anexoId) {
+    const tarefa = tarefas.find((t) => t.id === tarefaId);
+    const anexo = (tarefa?.anexos ?? []).find((a) => a.id === anexoId);
+    return anexo ? copiar(anexo) : null;
+  },
+
+  async removerAnexo(tarefaId, anexoId) {
+    const tarefa = tarefas.find((t) => t.id === tarefaId);
+    if (!tarefa?.anexos?.some((a) => a.id === anexoId)) return null;
+    tarefa.anexos = tarefa.anexos.filter((a) => a.id !== anexoId);
+    return copiar(semArquivoId(tarefa));
+  },
+
+  async arquivosDaTarefa(id) {
+    const tarefa = tarefas.find((t) => t.id === id);
+    return (tarefa?.anexos ?? []).map((a) => a.arquivoId);
   },
 
   async removerDosVinculos(id) {

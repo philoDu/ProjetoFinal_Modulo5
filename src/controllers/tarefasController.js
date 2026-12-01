@@ -1,3 +1,4 @@
+import { pipeline } from "node:stream/promises";
 import * as tarefasService from "../services/tarefasService.js";
 
 export async function listar(_req, res) {
@@ -32,4 +33,39 @@ export async function substituir(req, res) {
 export async function excluir(req, res) {
   await tarefasService.excluir(req.params.id);
   res.status(204).send();
+}
+
+// O Multer deixa um arquivo em req.file (rota /anexo) ou vários em
+// req.files (rota /anexos)
+export async function adicionarAnexos(req, res) {
+  const arquivos = req.file ? [req.file] : req.files;
+  const tarefa = await tarefasService.adicionarAnexos(
+    req.params.id,
+    arquivos,
+    req.usuarioId,
+  );
+  res.status(201).json(tarefa);
+}
+
+export async function baixarAnexo(req, res) {
+  const { anexo, conteudo } = await tarefasService.abrirAnexo(
+    req.params.id,
+    req.params.anexoId,
+  );
+  res.set({
+    "Content-Type": anexo.tipo,
+    "Content-Length": anexo.tamanho,
+    // attachment: o navegador baixa o arquivo (filename* aceita acentos)
+    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(anexo.nomeOriginal)}`,
+    // Impede o navegador de "adivinhar" outro tipo para o conteúdo
+    "X-Content-Type-Options": "nosniff",
+  });
+  // pipeline: envia o arquivo em pedaços, do GridFS direto para a resposta
+  await pipeline(conteudo, res);
+}
+
+export async function removerAnexo(req, res) {
+  res.json(
+    await tarefasService.removerAnexo(req.params.id, req.params.anexoId),
+  );
 }

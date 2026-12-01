@@ -74,6 +74,7 @@ Os dados de produção (tarefas concluídas e pontos) podem ser exportados em JS
 | `pontos` | número | Maior ou igual a zero, com até duas casas decimais; obrigatório para concluir (RN14) |
 | `vinculadas` | lista de ids de tarefas | Opcional |
 | `solucao` | texto | Em todos os tipos; opcional, mas obrigatória para concluir (RN14) |
+| `anexos` | lista de arquivos | Opcional; cada anexo guarda o nome original, o tipo, o tamanho, quem enviou e quando (RN19, RN20) |
 | `concluidaEm` | data e hora | Preenchido pelo sistema ao concluir |
 | `criadoEm`, `atualizadoEm` | data e hora | Gerados pelo sistema |
 
@@ -129,6 +130,11 @@ erDiagram
 - **RN14** — Uma tarefa (de qualquer tipo) só pode ser concluída com a solução, os pontos, a data de início e a data de entrega preenchidos.
 - **RN15** — Ao concluir uma tarefa, o sistema registra a data e a hora em `concluidaEm`. Se ela for reaberta, o campo é apagado.
 - **RN18** — Uma tarefa concluída sem responsável recebe automaticamente como responsável o usuário que a concluiu.
+
+### Anexos
+
+- **RN19** — Uma tarefa aceita no máximo 10 anexos, de até 5 MB cada, e só dos tipos: imagem (PNG, JPEG, GIF ou WEBP), PDF e texto simples.
+- **RN20** — Ao excluir uma tarefa, os arquivos anexados a ela também são excluídos.
 
 ## Relatórios **(futuro)**
 

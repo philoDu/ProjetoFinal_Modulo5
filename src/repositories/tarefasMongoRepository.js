@@ -18,6 +18,18 @@ function paraUsuario(valor) {
   return valor.toString();
 }
 
+// Anexo na resposta: o arquivoId (onde está o conteúdo) fica só no servidor
+function paraAnexo(anexo) {
+  return {
+    id: anexo._id.toString(),
+    nomeOriginal: anexo.nomeOriginal,
+    tipo: anexo.tipo,
+    tamanho: anexo.tamanho,
+    enviadoPor: anexo.enviadoPor?.toString() ?? null,
+    enviadoEm: anexo.enviadoEm,
+  };
+}
+
 // Converte o documento do MongoDB para o formato usado pela aplicação
 function paraObjeto(documento) {
   if (!documento) return null;
@@ -29,6 +41,7 @@ function paraObjeto(documento) {
     responsaveis: (campos.responsaveis ?? [])
       .filter((usuario) => usuario != null)
       .map(paraUsuario),
+    anexos: (campos.anexos ?? []).map(paraAnexo),
   };
 }
 
@@ -76,8 +89,10 @@ export const tarefasRepository = {
 
   async atualizar(id, dados) {
     if (!mongoose.isValidObjectId(id)) return null;
-    // Campos controlados pelo sistema não são regravados
-    const { id: _id, codigo, criadoEm, atualizadoEm, ...campos } = dados;
+    // Campos controlados pelo sistema não são regravados (os anexos mudam
+    // só pelas rotas próprias)
+    const { id: _id, codigo, criadoEm, atualizadoEm, anexos, ...campos } =
+      dados;
     const documento = await Tarefa.findByIdAndUpdate(id, campos, {
       returnDocument: "after",
       runValidators: true,
@@ -110,6 +125,54 @@ export const tarefasRepository = {
       $or: [{ criadoPor: usuarioId }, { responsaveis: usuarioId }],
     });
     return tarefa !== null;
+  },
+
+  // Acrescenta anexos (os arquivos já estão gravados no GridFS)
+  async adicionarAnexos(id, anexos) {
+    if (!mongoose.isValidObjectId(id)) return null;
+    const documento = await Tarefa.findByIdAndUpdate(
+      id,
+      { $push: { anexos: { $each: anexos } } },
+      { returnDocument: "after", runValidators: true },
+    )
+      .populate(USUARIOS)
+      .lean();
+    return paraObjeto(documento);
+  },
+
+  // Dados de um anexo, com o arquivoId (para baixar ou apagar o conteúdo)
+  async buscarAnexo(tarefaId, anexoId) {
+    if (!mongoose.isValidObjectId(tarefaId)) return null;
+    if (!mongoose.isValidObjectId(anexoId)) return null;
+    const documento = await Tarefa.findOne(
+      { _id: tarefaId, "anexos._id": anexoId },
+      { "anexos.$": 1 }, // só o anexo encontrado
+    ).lean();
+    const anexo = documento?.anexos?.[0];
+    if (!anexo) return null;
+    return { ...paraAnexo(anexo), arquivoId: anexo.arquivoId.toString() };
+  },
+
+  async removerAnexo(tarefaId, anexoId) {
+    if (!mongoose.isValidObjectId(tarefaId)) return null;
+    if (!mongoose.isValidObjectId(anexoId)) return null;
+    const documento = await Tarefa.findOneAndUpdate(
+      { _id: tarefaId, "anexos._id": anexoId },
+      { $pull: { anexos: { _id: anexoId } } },
+      { returnDocument: "after" },
+    )
+      .populate(USUARIOS)
+      .lean();
+    return paraObjeto(documento);
+  },
+
+  // Ids dos arquivos de todos os anexos da tarefa (RN20)
+  async arquivosDaTarefa(id) {
+    if (!mongoose.isValidObjectId(id)) return [];
+    const documento = await Tarefa.findById(id, {
+      "anexos.arquivoId": 1,
+    }).lean();
+    return (documento?.anexos ?? []).map((a) => a.arquivoId.toString());
   },
 
   async removerDosVinculos(id) {

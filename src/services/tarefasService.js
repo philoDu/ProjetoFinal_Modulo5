@@ -1,5 +1,6 @@
 import { tarefasRepository } from "../repositories/tarefasMongoRepository.js";
 import { usuariosRepository } from "../repositories/usuariosMongoRepository.js";
+import { arquivosRepository } from "../repositories/arquivosGridfsRepository.js";
 import { AppError } from "../utils/AppError.js";
 import {
   TIPOS,
@@ -9,6 +10,7 @@ import {
   TITULO_MIN,
   TITULO_MAX,
 } from "../constants/tarefa.js";
+import { ANEXOS_POR_TAREFA } from "../constants/anexo.js";
 
 // Campos que o cliente pode enviar; o resto (id, codigo, datas do sistema) é ignorado
 const CAMPOS_EDITAVEIS = [
@@ -335,7 +337,84 @@ export async function substituir(id, dados, usuarioId) {
 }
 
 export async function excluir(id) {
+  const arquivos = await tarefasRepository.arquivosDaTarefa(id);
   const excluiu = await tarefasRepository.excluir(id);
   if (!excluiu) throw new AppError("Tarefa não encontrada.", 404);
   await tarefasRepository.removerDosVinculos(id); // RN11
+  await excluirArquivos(arquivos); // RN20
+}
+
+// --- Anexos (RN19 e RN20) ---
+
+// Apaga arquivos do armazenamento sem interromper quem chamou: um arquivo
+// que sobrar não afeta o uso do app, só ocupa espaço (fica no log)
+async function excluirArquivos(ids) {
+  for (const id of ids) {
+    try {
+      await arquivosRepository.excluir(id);
+    } catch (erro) {
+      console.error("[ANEXOS] Falha ao apagar o arquivo", id, erro.message);
+    }
+  }
+}
+
+// arquivos: os que o Multer recebeu (já conferidos quanto a tipo e tamanho)
+export async function adicionarAnexos(tarefaId, arquivos, usuarioId) {
+  if (!arquivos || arquivos.length === 0) {
+    throw new AppError("Envie ao menos um arquivo.");
+  }
+  const tarefa = await tarefasRepository.buscarPorId(tarefaId);
+  if (!tarefa) throw new AppError("Tarefa não encontrada.", 404);
+  const total = tarefa.anexos.length + arquivos.length;
+  if (total > ANEXOS_POR_TAREFA) {
+    throw new AppError(
+      `Uma tarefa aceita no máximo ${ANEXOS_POR_TAREFA} anexos (RN19); ` +
+        `esta já tem ${tarefa.anexos.length}.`,
+    );
+  }
+
+  // Grava os arquivos; se algo falhar no meio, apaga os que já foram
+  const anexos = [];
+  try {
+    for (const arquivo of arquivos) {
+      const arquivoId = await arquivosRepository.salvar({
+        buffer: arquivo.buffer,
+        nome: arquivo.originalname,
+        tipo: arquivo.mimetype,
+      });
+      anexos.push({
+        arquivoId,
+        nomeOriginal: arquivo.originalname,
+        tipo: arquivo.mimetype,
+        tamanho: arquivo.size,
+        enviadoPor: usuarioId,
+      });
+    }
+    const atualizada = await tarefasRepository.adicionarAnexos(
+      tarefaId,
+      anexos,
+    );
+    // A tarefa pode ter sido excluída enquanto os arquivos eram gravados
+    if (!atualizada) throw new AppError("Tarefa não encontrada.", 404);
+    return paraSaida(atualizada);
+  } catch (erro) {
+    await excluirArquivos(anexos.map((anexo) => anexo.arquivoId));
+    throw erro;
+  }
+}
+
+// Dados do anexo e o stream com o conteúdo, para o download
+export async function abrirAnexo(tarefaId, anexoId) {
+  const anexo = await tarefasRepository.buscarAnexo(tarefaId, anexoId);
+  if (!anexo) throw new AppError("Anexo não encontrado.", 404);
+  return { anexo, conteudo: arquivosRepository.abrirLeitura(anexo.arquivoId) };
+}
+
+export async function removerAnexo(tarefaId, anexoId) {
+  const anexo = await tarefasRepository.buscarAnexo(tarefaId, anexoId);
+  if (!anexo) throw new AppError("Anexo não encontrado.", 404);
+  const atualizada = await tarefasRepository.removerAnexo(tarefaId, anexoId);
+  if (!atualizada) throw new AppError("Anexo não encontrado.", 404);
+  await excluirArquivos([anexo.arquivoId]);
+  return paraSaida(atualizada);
 }

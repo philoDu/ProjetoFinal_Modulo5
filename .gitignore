@@ -150,3 +150,5 @@ vite.config.ts.timestamp-*
 
 # Documento de trabalho do Claude Code (não versionado)
 CLAUDE.md
+# ZIPs das entregas do Moodle
+encontro*.zip

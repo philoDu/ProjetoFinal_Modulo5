@@ -36,6 +36,22 @@ export default function tratarErros(erro, _req, res, _next) {
     });
   }
 
+  // Erros do Multer (upload de anexos, RN19)
+  if (erro.name === "MulterError") {
+    const mensagens = {
+      LIMIT_FILE_SIZE: "Cada arquivo pode ter no máximo 5 MB (RN19).",
+      LIMIT_FILE_COUNT: "Envie no máximo 5 arquivos por vez.",
+      LIMIT_UNEXPECTED_FILE:
+        erro.field === "arquivos"
+          ? "Envie no máximo 5 arquivos por vez."
+          : `Campo de arquivo inesperado: '${erro.field}'. Use 'arquivo' ` +
+            "(rota /anexo) ou 'arquivos' (rota /anexos).",
+    };
+    return res
+      .status(400)
+      .json({ erro: mensagens[erro.code] ?? "Envio de arquivo inválido." });
+  }
+
   if (erro.type === "entity.parse.failed") {
     return res
       .status(400)

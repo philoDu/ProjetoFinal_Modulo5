@@ -15,6 +15,8 @@ Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 
 - [Roteiro de validação](#roteiro-de-validação)
 - [Diferenças em relação ao template do professor](#diferenças-em-relação-ao-template-do-professor)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
+- [Documentação interativa (Swagger)](#documentação-interativa-swagger)
+- [Testes automatizados](#testes-automatizados)
 - [Referência da API](#referência-da-api)
 - [Modelo da tarefa](#modelo-da-tarefa)
 - [Arquitetura](#arquitetura)
@@ -35,6 +37,10 @@ Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 
 - **[dotenv](https://github.com/motdotla/dotenv)**: configuração por variáveis de ambiente
 - **[jsonwebtoken](https://github.com/auth0/node-jsonwebtoken)**: geração e conferência dos tokens JWT
 - **[bcryptjs](https://github.com/dcodeIO/bcrypt.js)**: *hash* das senhas (JavaScript puro, sem compilação nativa)
+- **[Multer](https://github.com/expressjs/multer)**: recebimento dos arquivos anexados (`multipart/form-data`), guardados no **GridFS** do MongoDB
+- **[cors](https://github.com/expressjs/cors)**: libera o acesso do frontend pelo navegador
+- **[swagger-jsdoc](https://github.com/Surnet/swagger-jsdoc) e [swagger-ui-express](https://github.com/scottie1984/swagger-ui-express)**: documentação OpenAPI gerada dos comentários das rotas, em `/docs`
+- **[Jest](https://jestjs.io/) e [Supertest](https://github.com/ladjs/supertest)**: testes de integração das rotas
 - **[Docker](https://www.docker.com/) e Docker Compose**: ambiente em containers
 
 Desenvolvido com Docker Desktop, no **Ubuntu (WSL 2)** e, na reta final, no **Windows**.
@@ -78,6 +84,7 @@ Na primeira vez, o Docker baixa as imagens do Node e do MongoDB, o que pode leva
 
 - Página inicial: <http://localhost:3000>
 - Diagnóstico: <http://localhost:3000/health>, que deve mostrar `"mongo": "conectado"`
+- Documentação interativa: <http://localhost:3000/docs>
 - As rotas de `/tarefas` e `/usuarios` exigem login (token JWT); pelo navegador, respondem `401`. Use o [Roteiro de validação](#roteiro-de-validação).
 
 Para conferir os containers e acompanhar os logs:
@@ -121,6 +128,7 @@ Não rode os dois modos ao mesmo tempo: o container `api` e o `npm run dev` disp
 |---|---|
 | `npm run dev` | Inicia a API e a reinicia a cada alteração em `src/` |
 | `npm start` | Inicia a API sem recarregamento (usado pela imagem Docker) |
+| `npm test` | Roda os testes automatizados (precisa do MongoDB no ar; veja [Testes automatizados](#testes-automatizados)) |
 
 ## Roteiro de validação
 
@@ -339,11 +347,37 @@ Observações:
 - No Docker, mantenha `PORT=3000`: o mapeamento de portas do `docker-compose.yml` é fixo em `3000:3000`. Para usar outra porta na máquina, altere só o lado esquerdo do mapeamento (por exemplo `"3001:3000"`).
 - Na publicação (Render), o `.env` não é usado: as mesmas variáveis são cadastradas no painel do serviço, com um `JWT_SECRET` próprio.
 
+## Documentação interativa (Swagger)
+
+Com a API rodando, a documentação completa fica em **<http://localhost:3000/docs>** (e, publicada, em `<endereço do Render>/docs`). Ela lista todas as rotas, com os campos, os exemplos e as respostas possíveis, e permite **executar** cada uma pelo navegador:
+
+1. Em **Autenticação**, abra `POST /auth/registro` (ou `/auth/login`), clique em **Try it out**, ajuste o exemplo e clique em **Execute**.
+2. Copie o `token` da resposta, clique em **Authorize** (no topo), cole o token (sem a palavra `Bearer`) e confirme.
+3. As rotas protegidas passam a funcionar em **Try it out**; o token continua lá mesmo se a página for recarregada.
+
+O conteúdo é gerado pelo `swagger-jsdoc` a partir dos comentários `@openapi` escritos junto de cada rota (`src/routes/*.js` e `src/app.js`), com os modelos de dados em [`src/config/swagger.js`](src/config/swagger.js). O JSON no padrão OpenAPI 3 fica em `/docs.json`. Como o endereço do servidor é relativo (`/`), a mesma documentação funciona no local e no Render.
+
+## Testes automatizados
+
+Testes de integração com **Jest** e **Supertest**, em [`src/tests/`](src/tests/): cada teste faz requisições HTTP de verdade ao app do Express (sem ligar o servidor numa porta) e confere as respostas e as regras de negócio (RN). São 29 testes, em 4 arquivos: autenticação e rotas protegidas, tarefas, anexos e usuários.
+
+```sh
+docker compose up -d mongo   # os testes precisam do MongoDB no ar
+npm install                  # instala também o Jest e o Supertest (dependências de desenvolvimento)
+npm test
+```
+
+Resultado esperado: `Tests: 29 passed, 29 total`.
+
+- Os testes usam um banco **separado**, o `taskflow_test`, e o esvaziam a cada arquivo; os dados de desenvolvimento (`taskflow`) nunca são tocados. Para usar outro endereço, defina `MONGODB_URI_TESTE`.
+- O Jest roda os arquivos um de cada vez (`--runInBand`), porque todos usam o mesmo banco.
+- A opção `--experimental-vm-modules` do Node é o que permite ao Jest rodar ES Modules (`import`/`export`); o aviso `ExperimentalWarning` na saída é esperado.
+
 ## Referência da API
 
 URL base: `http://localhost:3000`. Os corpos de requisição e de resposta são JSON (`Content-Type: application/json`).
 
-Exceto `/`, `/health` e `/auth`, todas as rotas exigem o cabeçalho `Authorization: Bearer <token>`, com o token devolvido pelo cadastro ou pelo login ([autenticação](#autenticação-auth)).
+Exceto `/`, `/health`, `/docs` e `/auth`, todas as rotas exigem o cabeçalho `Authorization: Bearer <token>`, com o token devolvido pelo cadastro ou pelo login ([autenticação](#autenticação-auth)).
 
 ### Resumo das rotas
 
@@ -359,7 +393,11 @@ Exceto `/`, `/health` e `/auth`, todas as rotas exigem o cabeçalho `Authorizati
 | `GET` | `/tarefas/:id` | Busca uma tarefa pelo `id` | `200` |
 | `PATCH` | `/tarefas/:id` | Atualiza só os campos enviados; os demais são mantidos | `200` |
 | `PUT` | `/tarefas/:id` | Substitui a tarefa: exige o `titulo`, e os campos não enviados voltam ao valor padrão | `200` |
-| `DELETE` | `/tarefas/:id` | Exclui uma tarefa | `204` |
+| `DELETE` | `/tarefas/:id` | Exclui uma tarefa (e os arquivos dos anexos, RN20) | `204` |
+| `POST` | `/tarefas/:id/anexo` | Anexa **um** arquivo (campo `arquivo`) | `201` |
+| `POST` | `/tarefas/:id/anexos` | Anexa **vários** arquivos, até 5 por vez (campo `arquivos`) | `201` |
+| `GET` | `/tarefas/:id/anexos/:anexoId` | Baixa o arquivo de um anexo | `200` |
+| `DELETE` | `/tarefas/:id/anexos/:anexoId` | Remove um anexo | `200` |
 | `GET` | `/usuarios` | Lista os usuários, em ordem de nome | `200` |
 | `GET` | `/usuarios/:id` | Busca um usuário pelo `id` | `200` |
 | `PATCH` | `/usuarios/:id` | Atualiza só os campos enviados (só o próprio usuário, RN17) | `200` |
@@ -371,7 +409,7 @@ Exceto `/`, `/health` e `/auth`, todas as rotas exigem o cabeçalho `Authorizati
 | Código | Quando acontece |
 |---|---|
 | `200 OK` | Leitura ou atualização bem-sucedida |
-| `201 Created` | Tarefa criada ou usuário cadastrado |
+| `201 Created` | Tarefa criada, usuário cadastrado ou anexo enviado |
 | `204 No Content` | Tarefa ou usuário excluído (resposta sem corpo) |
 | `400 Bad Request` | Dados inválidos, regra de negócio violada ou JSON mal formatado |
 | `401 Unauthorized` | Token ausente, inválido ou expirado, ou e-mail e senha incorretos no login |
@@ -565,7 +603,44 @@ Resposta `200`: a tarefa substituída. Neste exemplo, `descricao`, `pontos`, `re
 
 ### `DELETE /tarefas/:id`
 
-Resposta `204`, sem corpo. O `id` excluído também é removido da lista `vinculadas` das outras tarefas (RN11). Resposta `404` se a tarefa não existir.
+Resposta `204`, sem corpo. O `id` excluído também é removido da lista `vinculadas` das outras tarefas (RN11), e os arquivos dos anexos são apagados (RN20). Resposta `404` se a tarefa não existir.
+
+### Anexos: `/tarefas/:id/anexos`
+
+Os arquivos são enviados como formulário `multipart/form-data`: **um** arquivo no campo `arquivo` (`POST /tarefas/:id/anexo`) ou **vários** no campo `arquivos` (`POST /tarefas/:id/anexos`, até 5 por vez). Limites (RN19): até **10 anexos** por tarefa, **5 MB** por arquivo, só imagens (PNG, JPEG, GIF, WEBP), PDF e texto.
+
+```sh
+curl -X POST http://localhost:3000/tarefas/ID/anexo -H "Authorization: Bearer TOKEN" -F "arquivo=@foto.png"
+curl -X POST http://localhost:3000/tarefas/ID/anexos -H "Authorization: Bearer TOKEN" -F "arquivos=@manual.pdf" -F "arquivos=@notas.txt"
+```
+
+Resposta `201`: a tarefa, com a lista `anexos`:
+
+```json
+"anexos": [
+  {
+    "id": "6b0edcfbf7c61810407313ca",
+    "nomeOriginal": "manual.pdf",
+    "tipo": "application/pdf",
+    "tamanho": 48213,
+    "enviadoPor": "6b0db328bad8ebb0f5df5585",
+    "enviadoEm": "2026-12-01T14:43:07.530Z"
+  }
+]
+```
+
+`GET /tarefas/:id/anexos/:anexoId` devolve o próprio arquivo, para download (`Content-Disposition: attachment`). `DELETE` no mesmo endereço remove o anexo e devolve a tarefa atualizada. Os anexos não mudam pelo `PATCH` nem pelo `PUT` da tarefa.
+
+**Onde os arquivos ficam:** no **GridFS** do MongoDB (coleções `anexos.files` e `anexos.chunks`), e não numa pasta `uploads/` servida com `express.static`. No Render, o disco do serviço é temporário e é apagado a cada deploy; no banco (MongoDB Atlas, em produção), os anexos persistem. Só o `arquivosGridfsRepository.js` conhece o GridFS.
+
+| Situação | Código e mensagem |
+|---|---|
+| Tipo não permitido | `400` `Tipo de arquivo não permitido: <nome>. Use imagem (PNG, JPEG, GIF ou WEBP), PDF ou texto (RN19).` |
+| Arquivo maior que 5 MB | `400` `Cada arquivo pode ter no máximo 5 MB (RN19).` |
+| Mais de 5 arquivos por envio | `400` `Envie no máximo 5 arquivos por vez.` |
+| A tarefa passaria de 10 anexos | `400` `Uma tarefa aceita no máximo 10 anexos (RN19); esta já tem <n>.` |
+| Nenhum arquivo, ou campo com outro nome | `400` `Envie ao menos um arquivo.` / `Campo de arquivo inesperado: ...` |
+| Tarefa ou anexo inexistente | `404` `Tarefa não encontrada.` / `Anexo não encontrado.` |
 
 ### Usuários: `/usuarios`
 
@@ -717,7 +792,7 @@ Todos os exemplos podem ser reproduzidos no [Insomnia](https://insomnia.rest/), 
 
 ## Modelo da tarefa
 
-A referência completa das entidades e das regras de negócio (RN01 a RN18) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
+A referência completa das entidades e das regras de negócio (RN01 a RN20) está em [`docs/dominio.md`](docs/dominio.md). Lá também estão as entidades previstas para as próximas etapas (equipes e projetos) e as regras marcadas como futuras.
 
 | Campo | Tipo | Padrão | Observações |
 |---|---|---|---|
@@ -736,6 +811,7 @@ A referência completa das entidades e das regras de negócio (RN01 a RN18) est�
 | `pontos` | número | `null` | ≥ 0, até duas casas decimais; armazenado em centésimos (2,5 → `250`) e convertido na entrada e na saída (RN12, RN13) |
 | `vinculadas` | lista de ids de tarefas | `[]` | Só ids de tarefas existentes, sem repetição; não pode conter o próprio `id` (RN10) |
 | `solucao` | texto | `""` | Em todos os tipos; obrigatória para concluir, junto com os `pontos` e as datas (RN14) |
+| `anexos` | lista | `[]` | Gerenciada pelas [rotas de anexos](#anexos-tarefasidanexos); cada item traz `id`, `nomeOriginal`, `tipo`, `tamanho`, `enviadoPor` e `enviadoEm` (RN19, RN20) |
 | `concluidaEm` | data e hora | `null` | Preenchido pelo sistema ao concluir e apagado ao reabrir (RN15) |
 | `criadoEm`, `atualizadoEm` | data e hora | gerados | Mantidos pelo Mongoose |
 
@@ -766,21 +842,22 @@ Em texto: `Cliente → logger → express.json → autenticar → router /tarefa
 |---|---|
 | `src/server.js` | Ponto de entrada: confere o `JWT_SECRET`, conecta ao banco (com *top-level await*) e só então liga o servidor |
 | `src/app.js` | Monta o Express: middlewares, página inicial, `/health`, `/auth`, rotas protegidas de `/tarefas` e `/usuarios`, 404 e tratamento de erros, nessa ordem |
-| `src/config/` | `env.js` lê as variáveis de ambiente; `database.js` faz a conexão com novas tentativas e informa o estado do banco |
+| `src/config/` | `env.js` lê as variáveis de ambiente; `database.js` faz a conexão com novas tentativas e informa o estado do banco; `swagger.js` monta a documentação OpenAPI |
 | `src/constants/` | Valores de domínio compartilhados: tipos, status, prioridades, limites do título e da senha e formatos de data e de e-mail |
-| `src/middlewares/` | `logger` (registra cada requisição), `autenticar` (exige o token JWT), `validarTarefa`, `validarUsuario` e `validarLogin` (formato da entrada), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON, inclusive os do Mongoose e o `409` de valor duplicado) |
+| `src/middlewares/` | `logger` (registra cada requisição), `autenticar` (exige o token JWT), `validarTarefa`, `validarUsuario` e `validarLogin` (formato da entrada), `receberAnexos` (Multer: arquivos, tipos e tamanhos), `rotaNaoEncontrada` (404) e `tratarErros` (erros em JSON, inclusive os do Mongoose e o `409` de valor duplicado) |
 | `src/routes/` | `express.Router` com as rotas de `/auth`, `/tarefas` e `/usuarios` |
 | `src/controllers/` | Traduz entre HTTP e o service: lê `params`, `body` e o usuário autenticado e escolhe o código da resposta |
-| `src/services/` | Regras de negócio (RN01 a RN18): valores padrão, validações, pontos em centésimos, conclusão (campos obrigatórios e responsável automático), criador e responsáveis existentes, e-mail único, cada usuário só altera o próprio cadastro. `authService` cuida do cadastro e do login (*hash* com bcrypt) |
-| `src/repositories/` | Acesso aos dados, inclusive o `populate` dos usuários. `tarefasMongoRepository.js` e `usuariosMongoRepository.js` são os usados. `tarefasMemoryRepository.js` é a implementação em memória da entrega 2, mantida de propósito para testes futuros; os dois têm a mesma interface |
+| `src/services/` | Regras de negócio (RN01 a RN20): valores padrão, validações, pontos em centésimos, conclusão (campos obrigatórios e responsável automático), criador e responsáveis existentes, e-mail único, cada usuário só altera o próprio cadastro. `authService` cuida do cadastro e do login (*hash* com bcrypt) |
+| `src/repositories/` | Acesso aos dados, inclusive o `populate` dos usuários. `tarefasMongoRepository.js` e `usuariosMongoRepository.js` são os usados; `arquivosGridfsRepository.js` guarda o conteúdo dos anexos no GridFS. `tarefasMemoryRepository.js` é a implementação em memória da entrega 2, mantida de propósito para testes futuros; os dois têm a mesma interface |
 | `src/models/` | Schemas do Mongoose, com validações e mensagens em português: `Tarefa` (com a referência `criadoPor` e índice), `Usuario` (e-mail único e senha guardada como *hash*, fora das consultas por padrão) e `Contador` (gera o código sequencial `TF-n`) |
 | `src/utils/` | `AppError` (erro com código HTTP, lançado pelo service) e `token.js` (gera e confere os tokens JWT) |
+| `src/tests/` | Testes de integração (Jest e Supertest) e os ajudantes deles |
 | `src/pages/` | HTML da página inicial |
 | `docs/dominio.md` | Documentação do domínio: entidades, relacionamentos e regras de negócio |
 
 ## Visualizando os dados no MongoDB
 
-Com o projeto rodando, o MongoDB fica acessível na máquina pela porta `27017`. O banco se chama `taskflow` e tem três coleções: `tarefas`, `usuarios` e `contadores` (o último código `TF-n` gerado).
+Com o projeto rodando, o MongoDB fica acessível na máquina pela porta `27017`. O banco se chama `taskflow` e tem as coleções `tarefas`, `usuarios`, `contadores` (o último código `TF-n` gerado) e, para os anexos, `anexos.files` e `anexos.chunks` (GridFS).
 
 ### MongoDB Compass
 
@@ -888,7 +965,9 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 | 2 | `express.Router` e middlewares de validação | ✅ Entregue |
 | 3 | CRUD de tarefas com MongoDB | ✅ Entregue |
 | 4 | Validações nos models, usuários e relação com as tarefas | ✅ Entregue |
-| 5 | Autenticação e segurança com JWT | ✅ Concluída nesta versão |
+| 5 | Autenticação e segurança com JWT | ✅ Entregue |
+| 6 | Upload de arquivos com Multer | ✅ Entregue |
+| 7 | Documentação e testes | ✅ Concluída nesta versão |
 
 ### Entrega 1: ambiente com Docker, página inicial e `/health`
 
@@ -939,6 +1018,21 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 
 - O [frontend em Vue](https://github.com/philoDu/ProjetoFinal_Modulo4) passou a consumir esta API com o Axios, no lugar do `localStorage`: cadastro, login, quadro, criação, edição e exclusão de tarefas.
 - CORS liberado só para os endereços de `CORS_ORIGENS`.
+- Ajustes vindos dos testes de usuário: data de início padrão (RN03), conclusão exige solução, pontos e datas (RN14) e atribui quem concluiu se não houver responsável (RN18).
+
+### Entrega 6: upload de arquivos com Multer
+
+- Campo `anexos` no model `Tarefa` (subdocumentos com nome, tipo, tamanho, quem enviou e quando).
+- Rotas de upload de **um** arquivo (`POST /tarefas/:id/anexo`) e de **vários** (`POST /tarefas/:id/anexos`), mais download e remoção de um anexo.
+- Multer com limites de tamanho, quantidade e tipo (RN19) e erros em português no `tratarErros`.
+- Arquivos no GridFS do MongoDB, no lugar da pasta `uploads/` com `express.static`, para não se perderem no disco temporário do Render; apagados junto com a tarefa (RN20).
+- No frontend: anexos escolhidos e removidos na tela de edição (aplicados ao salvar) e baixados na tela de detalhes.
+
+### Entrega 7: documentação e testes
+
+- Swagger UI em `/docs` (e o JSON OpenAPI em `/docs.json`), com o botão **Authorize** para o token JWT e URL relativa, que serve no local e no Render.
+- Comentários JSDoc `@openapi` em todas as 20 rotas, com modelos de dados reutilizáveis (`Tarefa`, `Usuario`, `Anexo`, `Erro`...).
+- 29 testes de integração com Jest e Supertest, num banco separado (`taskflow_test`), cobrindo autenticação, as regras de negócio das tarefas, os anexos e as regras dos usuários. Conferido também que um teste falha quando uma regra é quebrada de propósito (RN17).
 
 ## Próximos passos
 
@@ -953,8 +1047,7 @@ Seguindo as entregas que forem liberadas:
 
 ### Qualidade, ao longo do caminho
 
-- **Testes automatizados** das rotas; o `tarefasMemoryRepository.js` foi mantido para servir de banco nesses testes.
-- **Documentação da API** no padrão OpenAPI.
+- **Mais testes automatizados**, cobrindo os casos de erro restantes.
 - **ESLint e Prettier** configurados no backend.
 
 ### Depois do curso

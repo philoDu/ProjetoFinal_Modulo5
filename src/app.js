@@ -10,6 +10,8 @@ import { env } from "./config/env.js";
 import usuariosRoutes from "./routes/usuariosRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import autenticar from "./middlewares/autenticar.js";
+import swaggerUi from "swagger-ui-express";
+import { especificacao } from "./config/swagger.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -20,10 +22,42 @@ app.use(logger);
 app.use(cors({ origin: env.corsOrigens }));
 app.use(express.json());
 
+/**
+ * @openapi
+ * /:
+ *   get:
+ *     tags: [Sistema]
+ *     summary: Página inicial (HTML)
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Página de apresentação da API
+ */
 app.get("/", (_req, res) => {
   res.send(paginaInicial);
 });
 
+/**
+ * @openapi
+ * /health:
+ *   get:
+ *     tags: [Sistema]
+ *     summary: Diagnóstico da API e da conexão com o banco
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: API no ar e banco conectado
+ *         content:
+ *           application/json:
+ *             example:
+ *               ok: true
+ *               node: v26.14.0
+ *               uptime: 12.84
+ *               mongo: conectado
+ *               ambiente: development
+ *       503:
+ *         description: API no ar, mas sem conexão com o MongoDB
+ */
 // 503 sem banco, para a plataforma de hospedagem perceber a falha
 app.get("/health", (_req, res) => {
   const mongo = estadoBanco();
@@ -37,7 +71,18 @@ app.get("/health", (_req, res) => {
   });
 });
 
-// Públicas: /, /health e /auth. O resto exige token.
+// Documentação interativa (Swagger UI) e o JSON OpenAPI que ela usa
+app.get("/docs.json", (_req, res) => res.json(especificacao));
+app.use(
+  "/docs",
+  swaggerUi.serve,
+  swaggerUi.setup(especificacao, {
+    customSiteTitle: "TaskFlow API — documentação",
+    swaggerOptions: { persistAuthorization: true }, // mantém o token no F5
+  }),
+);
+
+// Públicas: /, /health, /docs e /auth. O resto exige token.
 app.use("/auth", authRoutes);
 app.use("/tarefas", autenticar, tarefasRoutes);
 app.use("/usuarios", autenticar, usuariosRoutes);

@@ -8,6 +8,17 @@ import {
   FORMATO_DATA,
 } from "../constants/tarefa.js";
 
+// Dados de um anexo; o conteúdo do arquivo fica no GridFS (arquivoId).
+// Cada anexo ganha o próprio _id, usado nas rotas de download e exclusão.
+const anexoSchema = new mongoose.Schema({
+  arquivoId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  nomeOriginal: { type: String, required: true },
+  tipo: { type: String, required: true },
+  tamanho: { type: Number, required: true },
+  enviadoPor: { type: mongoose.Schema.Types.ObjectId, ref: "Usuario" },
+  enviadoEm: { type: Date, default: Date.now },
+});
+
 const tarefaSchema = new mongoose.Schema(
   {
     codigo: { type: String, required: true, unique: true },
@@ -80,6 +91,8 @@ const tarefaSchema = new mongoose.Schema(
     },
     vinculadas: { type: [String], default: [] },
     solucao: { type: String, default: "" },
+    // RN19 e RN20
+    anexos: { type: [anexoSchema], default: [] },
     concluidaEm: { type: Date, default: null },
   },
   {
