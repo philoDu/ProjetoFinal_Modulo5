@@ -4,7 +4,11 @@ API REST do **TaskFlow**, um gerenciador de tarefas inspirado no Jira, desenvolv
 
 Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 4, fica em um repositório separado:
 
-- 🖥️ **Frontend:** [github.com/philoDu/ProjetoFinal_Modulo4](https://github.com/philoDu/ProjetoFinal_Modulo4) · [aplicação publicada](https://philodu.github.io/ProjetoFinal_Modulo4/)
+- 🖥️ **Frontend:** [github.com/philoDu/ProjetoFinal_Modulo4](https://github.com/philoDu/ProjetoFinal_Modulo4) 
+- 🌐 **Aplicação publicada:** [taskflow-unf0.onrender.com](https://taskflow-unf0.onrender.com) (entre com `ana@email.com` e a senha `123456`, ou crie a sua conta)
+- ⚙️ **API publicada:** [taskflow-api-rahn.onrender.com](https://taskflow-api-rahn.onrender.com) · [documentação (Swagger)](https://taskflow-api-rahn.onrender.com/docs)
+
+> No plano gratuito do Render, a API "dorme" depois de 15 minutos sem uso. O primeiro acesso depois disso pode levar cerca de um minuto; os seguintes são normais.
 
 > **Para avaliar o projeto:** este repositório não usa os scripts `.bat` do template da disciplina. Siga [Como executar](#como-executar) para subir a aplicação e depois o [Roteiro de validação](#roteiro-de-validação), que confere cada entrega em poucos minutos.
 
@@ -356,7 +360,7 @@ Observações:
 
 ## Documentação interativa (Swagger)
 
-Com a API rodando, a documentação completa fica em **<http://localhost:3000/docs>** (e, publicada, em `<endereço do Render>/docs`). Ela lista todas as rotas, com os campos, os exemplos e as respostas possíveis, e permite **executar** cada uma pelo navegador:
+Com a API rodando, a documentação completa fica em **<http://localhost:3000/docs>** (e, publicada, em **<https://taskflow-api-rahn.onrender.com/docs>**). Ela lista todas as rotas, com os campos, os exemplos e as respostas possíveis, e permite **executar** cada uma pelo navegador:
 
 1. Em **Autenticação**, abra `POST /auth/registro` (ou `/auth/login`), clique em **Try it out**, ajuste o exemplo e clique em **Execute**.
 2. Copie o `token` da resposta, clique em **Authorize** (no topo), cole o token (sem a palavra `Bearer`) e confirme.
@@ -1015,7 +1019,8 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 | 5 | Autenticação e segurança com JWT | ✅ Entregue |
 | 6 | Upload de arquivos com Multer | ✅ Entregue |
 | 7 | Documentação e testes | ✅ Entregue |
-| 8 | Envio de e-mails e tratamento de erros | ✅ Concluída nesta versão |
+| 8 | Envio de e-mails e tratamento de erros | ✅ Entregue |
+| 9 | Publicação na nuvem (MongoDB Atlas e Render) | ✅ Concluída nesta versão |
 
 ### Entrega 1: ambiente com Docker, página inicial e `/health`
 
@@ -1090,6 +1095,16 @@ Alterações em `src/` reiniciam a API sozinhas; confira em `docker compose logs
 - Tratamento de erros centralizado revisado: `413` para corpo grande demais, `500` genérico sem detalhes internos, proteção para respostas já iniciadas e registro dos erros fora das requisições (`unhandledRejection` e `uncaughtException`) no `server.js`.
 - 6 testes novos (35 no total) para os e-mails e o tratamento de erros.
 
+### Entrega 9: publicação na nuvem (MongoDB Atlas e Render)
+
+- **Banco:** MongoDB Atlas, cluster gratuito (M0) na AWS, região N. Virginia, a mesma da API, para cada consulta ser rápida. O acesso de rede está liberado para `0.0.0.0/0`, porque o Render gratuito não tem IP fixo; a proteção fica no usuário e na senha do banco.
+- **API:** *Web Service* no Render ([taskflow-api-rahn.onrender.com](https://taskflow-api-rahn.onrender.com)), publicada a cada push na `main`. Build `npm ci --omit=dev`, start `npm run start`, health check em `/health` e versão do Node definida pelo `engines` do `package.json`.
+- **Variáveis no painel do Render:** `NODE_ENV=production`, `MONGODB_URI` (Atlas), `JWT_SECRET` próprio da produção, `JWT_EXPIRA`, `CORS_ORIGENS` e `APP_URL` com o endereço do front. O `.env` não sai do computador.
+- **Frontend:** *Static Site* no Render ([taskflow-unf0.onrender.com](https://taskflow-unf0.onrender.com)), com `VITE_API_URL` apontando para a API e uma regra de *rewrite* (`/*` → `/index.html`) para as rotas do Vue funcionarem ao recarregar a página.
+- **Dados de demonstração:** o banco novo foi populado com o script `npm run popular` (6 usuários e 14 tarefas). Veja [Dados de demonstração](#dados-de-demonstração).
+- **Swagger publicado** sem nenhuma mudança, porque o endereço do servidor na especificação é relativo.
+- Conferido no ar: `/health` com o banco conectado, `/docs`, login, listagem, `401` sem token, CORS liberado só para o front e o fluxo completo pelo navegador, inclusive um cadastro novo.
+
 ## Próximos passos
 
 ### Durante o curso
@@ -1098,7 +1113,7 @@ Seguindo as entregas que forem liberadas:
 
 - **Equipes e projetos:** novas entidades descritas no [`docs/dominio.md`](docs/dominio.md), com o `projeto` obrigatório na tarefa e as equipes calculadas a partir dos responsáveis (RN07 a RN09).
 - **Relatórios:** produção por equipe e por usuário (tarefas concluídas e soma dos pontos), com filtro por período.
-- **Publicação:** a API e o frontend no [Render](https://render.com/), com o banco no [MongoDB Atlas](https://www.mongodb.com/atlas). A API usará `MONGODB_URI` com o endereço do Atlas, `NODE_ENV=production` e um `JWT_SECRET` próprio, cadastrados no painel do Render.
+- **E-mails em produção:** um provedor que entregue e-mails de verdade (o Mailtrap Sandbox só captura), para liberar a confirmação do cadastro e o "esqueci minha senha".
 - **Segurança da conta:** troca de senha e limite de tentativas de login.
 
 ### Qualidade, ao longo do caminho
