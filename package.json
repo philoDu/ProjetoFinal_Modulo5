@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "popular": "node src/scripts/popularDemonstracao.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
   },
   "repository": {
@@ -20,6 +21,9 @@
     "url": "https://github.com/philoDu/ProjetoFinal_Modulo5/issues"
   },
   "homepage": "https://github.com/philoDu/ProjetoFinal_Modulo5#readme",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",

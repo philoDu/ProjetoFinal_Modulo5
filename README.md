@@ -18,6 +18,7 @@ Este repositório contém o **backend**. O frontend, feito em Vue.js no Módulo 
 - [Documentação interativa (Swagger)](#documentação-interativa-swagger)
 - [Testes automatizados](#testes-automatizados)
 - [E-mails](#e-mails)
+- [Dados de demonstração](#dados-de-demonstração)
 - [Referência da API](#referência-da-api)
 - [Modelo da tarefa](#modelo-da-tarefa)
 - [Arquitetura](#arquitetura)
@@ -393,6 +394,19 @@ A API manda dois e-mails, com o **Nodemailer**:
 - **Mailtrap:** no desenvolvimento, os e-mails vão para uma caixa de testes do [Mailtrap](https://mailtrap.io/), sem chegar a pessoas reais. Para configurar: crie uma conta gratuita, abra **Email Testing → Inboxes → My Inbox → SMTP Settings** e copie *Host*, *Port*, *Username* e *Password* para `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO` e `SMTP_SENHA` no `.env`. Depois, `docker compose up -d` (o Compose relê o `.env`).
 - **Sem SMTP configurado,** o app funciona normalmente: o log mostra `[EMAIL] SMTP não configurado, não enviado: "..."`.
 - As mensagens têm versão em HTML (com o visual do TaskFlow) e em texto puro; nomes e títulos são escapados, para não virarem código no e-mail.
+
+## Dados de demonstração
+
+Para o app parecer "em uso" (por exemplo, no banco novo do Atlas), o script [`src/scripts/popularDemonstracao.js`](src/scripts/popularDemonstracao.js) cria **6 usuários** e **14 tarefas** dos três tipos, em todos os status, com prioridades variadas, tarefas atrasadas, vínculos e concluídas com solução.
+
+```bash
+npm run popular
+```
+
+- Grava no banco do `MONGODB_URI` (o do `.env` ou o da variável de ambiente, que tem prioridade) e mostra o endereço e o nome do banco antes de gravar, sem a senha.
+- Usuários: `ana`, `bruno`, `carla`, `diego`, `elisa` e `fabio`, todos `@email.com`, com a senha **`123456`**.
+- Os dados passam pelos services, como numa requisição: valem todas as regras de negócio (código `TF-n`, RN03, RN14, RN18...). O SMTP fica desligado durante o script, para não mandar e-mails.
+- **Nada é apagado.** Se algum usuário de demonstração já existir, o script para sem gravar nada.
 
 ## Referência da API
 
